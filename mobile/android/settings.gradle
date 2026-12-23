@@ -1,0 +1,18 @@
+pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'MobileLudo'
+include ':app'
+includeBuild('../node_modules/@react-native/gradle-plugin')
+
+// Conditionally include exported Unity 3D library once Tools -> Ludo -> Export Android UnityLibrary runs.
+def unityLibraryDir = file('../unity/builds/android/unityLibrary')
+if (unityLibraryDir.exists()) {
+    include ':unityLibrary'
+    project(':unityLibrary').projectDir = unityLibraryDir
+    def unityAccessDir = file('../unity/builds/android/unityLibrary/com.unity3d.accessibility.androidlib')
+    if (unityAccessDir.exists()) {
+        include ':unityLibrary:com.unity3d.accessibility.androidlib'
+        project(':unityLibrary:com.unity3d.accessibility.androidlib').projectDir = unityAccessDir
+    }
+}

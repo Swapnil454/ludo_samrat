@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mobile Ludo — Admin Ops Console</title>
+  <style>
+    :root {
+      --bg: #0b1220; --surface: #141e33; --elev: #1b2844; --border: #26365a;
+      --gold: #f5b942; --text: #f3f6fc; --muted: #8fa2c4; --ok: #29c77b; --danger: #f25c54;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    h1 { margin: 0 0 4px; color: var(--gold); letter-spacing: 1px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .bar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    input, button {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 10px 14px; border-radius: 10px; font-size: 14px;
+    }
+    input { flex: 1; min-width: 240px; }
+    button { background: var(--gold); color: var(--bg); font-weight: 800; cursor: pointer; border: none; }
+    button.ghost { background: var(--elev); color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .kpi .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+    .kpi .val { font-size: 28px; font-weight: 900; color: var(--gold); margin-top: 4px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
+    .panel h2 { margin: 0 0 12px; font-size: 16px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); gap: 10px; }
+    .row:last-child { border-bottom: none; }
+    .pill { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+    .on { background: rgba(41,199,123,.2); color: var(--ok); }
+    .off { background: rgba(242,92,84,.2); color: var(--danger); }
+    pre { background: var(--bg); padding: 12px; border-radius: 10px; overflow: auto; max-height: 280px; font-size: 12px; }
+    #status { color: var(--gold); font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h1>LUDO POT • Admin Ops Console</h1>
+  <div class="sub">Server-driven Feature Flags, Kill-Switch, Anti-Cheat Queue &amp; Match Replay Viewer</div>
+
+  <div class="bar">
+    <input id="apiBase" value="http://localhost:8080" placeholder="API Base URL" />
+    <input id="adminJwt" type="password" placeholder="Paste Admin JWT Bearer Token" />
+    <button onclick="loadAll()">Load Dashboard</button>
+  </div>
+  <div id="status"></div>
+
+  <div class="grid" id="kpis"></div>
+
+  <div class="panel">
+    <h2>Live Feature Flags &amp; Real-Money Gate</h2>
+    <div id="flags">Connect with an Admin JWT to manage flags.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Open Fraud &amp; Collusion Flags</h2>
+    <div id="frauds">None loaded.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Match Replay Auditor</h2>
+    <div class="bar">
+      <input id="replayId" placeholder="Match UUID" />
+      <button class="ghost" onclick="loadReplay()">Fetch Replay</button>
+    </div>
+    <pre id="replayOut">{}</pre>
+  </div>
+
+  <script>
+    const hdrs = () => ({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + document.getElementById('adminJwt').value.trim(),
+    });
+    const base = () => document.getElementById('apiBase').value.replace(/\/$/, '');
+    const setStatus = (m) => document.getElementById('status').textContent = m;
+
+    async function loadAll() {
+      try {
+        setStatus('Loading...');
+        const ovRes = await fetch(`${base()}/v1/admin/overview`, { headers: hdrs() });
+        if (!ovRes.ok) throw new Error(`HTTP ${ovRes.status}: ${await ovRes.text()}`);
+        const ov = await ovRes.json();
+
+        document.getElementById('kpis').innerHTML = [
+          ['Total Users', ov.total_users],
+          ['Active Matches', ov.active_matches],
+          ['Finished Matches', ov.finished_matches],
+          ['Open Fraud Flags', ov.open_fraud_flags],
+          ['House Rake (COIN)', ov.total_house_rake_coin],
+        ].map(([l, v]) => `<div class="kpi"><div class="label">${l}</div><div class="val">${v}</div></div>`).join('');
+
+        document.getElementById('flags').innerHTML = Object.entries(ov.feature_flags)
+          .map(([k, v]) => `
+            <div class="row">
+              <div><strong>${k}</strong></div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span class="pill ${v ? 'on' : 'off'}">${v ? 'ENABLED' : 'DISABLED'}</span>
+                <button class="${k === 'real_money_enabled' && !v ? 'danger' : 'ghost'}" onclick="toggleFlag('${k}', ${!v})">
+                  ${v ? 'Turn OFF' : 'Turn ON'}
+                </button>
+              </div>
+            </div>`).join('');
+
+        const fRes = await fetch(`${base()}/v1/admin/fraud-flags`, { headers: hdrs() });
+        const fData = await fRes.json();
+        document.getElementById('frauds').innerHTML = (fData.flags || []).length === 0
+          ? '<span style="color:var(--muted)">No open fraud flags.</span>'
+          : fData.flags.map(f => `
+              <div class="row">
+                <div><strong>${f.flag_type}</strong> (${f.severity}) — user ${f.user_id}</div>
+                <button class="ghost" onclick="resolveFlag('${f.id}')">Resolve</button>
+              </div>`).join('');
+        setStatus('Synced with live backend.');
+      } catch (e) {
+        setStatus('Error: ' + e.message);
+      }
+    }
+
+    async function toggleFlag(key, enabled) {
+      if (key === 'real_money_enabled' && enabled) {
+        if (!confirm('WARNING: Enabling real_money_enabled requires legal licensing, KYC/AML, geo-fencing, tax compliance, and RMG-approved store submission. Continue?')) {
+          return;
+        }
+      }
+      const res = await fetch(`${base()}/v1/admin/feature-flags/${key}`, {
+        method: 'PATCH',
+        headers: hdrs(),
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) return setStatus('Flag update failed: ' + await res.text());
+      await loadAll();
+    }
+
+    async function resolveFlag(id) {
+      await fetch(`${base()}/v1/admin/fraud-flags/${id}/resolve`, { method: 'POST', headers: hdrs() });
+      await loadAll();
+    }
+
+    async function loadReplay() {
+      const id = document.getElementById('replayId').value.trim();
+      const res = await fetch(`${base()}/v1/admin/matches/${id}/replay`, { headers: hdrs() });
+      document.getElementById('replayOut').textContent = JSON.stringify(await res.json(), null, 2);
+    }
+  </script>
+</body>
+</html>
