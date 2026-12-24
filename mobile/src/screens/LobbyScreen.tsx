@@ -19,6 +19,12 @@ import { DailyGiftModal } from '../components/DailyGiftModal';
 import { HomeModeCard } from '../components/HomeModeCard';
 import { Lucky7HomeTile } from '../components/Lucky7HomeTile';
 import { ProfileModal } from '../components/ProfileModal';
+import {
+  SelectGameModeModal,
+  type ComputerGameMode,
+} from '../components/SelectGameModeModal';
+import { SelectThemeModal, type BoardThemeOption } from '../components/SelectThemeModal';
+import { SelectTokenPlayerModal } from '../components/SelectTokenPlayerModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { SpinWheelHomeTile } from '../components/SpinWheelHomeTile';
 import { SpinWheelModal } from '../components/SpinWheelModal';
@@ -65,6 +71,7 @@ export function LobbyScreen() {
     queuingConfigId,
     privateRoom,
     setScreen,
+    setOfflineConfig,
     openAddCoins,
     claimDailyBonus,
     joinQueue,
@@ -117,6 +124,11 @@ export function LobbyScreen() {
     getRemainingCooldownMs(localDb.spin.get().next_free_spin_at),
   );
   const [giftModalOpen, setGiftModalOpen] = useState(false);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+  const [gameModeModalOpen, setGameModeModalOpen] = useState(false);
+  const [tokenPlayerModalOpen, setTokenPlayerModalOpen] = useState(false);
+  const [computerMode, setComputerMode] = useState<ComputerGameMode>('classic');
+  const [selectedThemeId, setSelectedThemeId] = useState<BoardThemeOption['id']>('default');
   const [giftRemainingMs, setGiftRemainingMs] = useState<number>(() =>
     getGiftRemainingMs(localDb.dailyGift.get().next_claim_at),
   );
@@ -376,7 +388,7 @@ export function LobbyScreen() {
             width={card2W}
             height={Math.round(card2W * 0.58)}
             wide
-            onPress={() => setScreen('offline')}
+            onPress={() => setThemeModalOpen(true)}
           />
           <HomeModeCard
             variant="passnplay"
@@ -384,7 +396,16 @@ export function LobbyScreen() {
             width={card2W}
             height={Math.round(card2W * 0.58)}
             wide
-            onPress={() => setScreen('offline')}
+            onPress={() => {
+              setOfflineConfig({
+                playType: 'pass_and_play',
+                themeId: selectedThemeId,
+                mode: 'classic',
+                playerColor: 'blue',
+                playerCount: 4,
+              });
+              setScreen('offline');
+            }}
           />
         </View>
 
@@ -628,6 +649,52 @@ export function LobbyScreen() {
         onStateChange={setGiftRemainingMs}
       />
 
+      {/* Play With Computer Step 1: Select Theme */}
+      <SelectThemeModal
+        visible={themeModalOpen}
+        onClose={() => setThemeModalOpen(false)}
+        onNext={chosenTheme => {
+          setSelectedThemeId(chosenTheme);
+          setThemeModalOpen(false);
+          setGameModeModalOpen(true);
+        }}
+      />
+
+      {/* Play With Computer Step 2: Select Game Mode (Classic / Rush) */}
+      <SelectGameModeModal
+        visible={gameModeModalOpen}
+        initialMode={computerMode}
+        onBack={() => {
+          setGameModeModalOpen(false);
+          setThemeModalOpen(true);
+        }}
+        onNext={chosenMode => {
+          setComputerMode(chosenMode);
+          setGameModeModalOpen(false);
+          setTokenPlayerModalOpen(true);
+        }}
+      />
+
+      {/* Play With Computer Step 3: Choose Token / Color & Player Count */}
+      <SelectTokenPlayerModal
+        visible={tokenPlayerModalOpen}
+        onBack={() => {
+          setTokenPlayerModalOpen(false);
+          setGameModeModalOpen(true);
+        }}
+        onPlay={({ color, playerCount }) => {
+          setTokenPlayerModalOpen(false);
+          setOfflineConfig({
+            playType: 'computer',
+            themeId: selectedThemeId,
+            mode: computerMode,
+            playerColor: color,
+            playerCount,
+          });
+          setScreen('offline');
+        }}
+      />
+
       {/* Matchmaking Queue Overlay */}
       <Modal visible={Boolean(queuingConfigId)} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
@@ -833,30 +900,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  sideCol: { gap: 10, alignItems: 'center', width: 52 },
-  sideFloat: { alignItems: 'center', justifyContent: 'center' },
-  sideImg: { width: 42, height: 42 },
-  sideImgSm: { width: 38, height: 38 },
-  sideLabel: {
-    color: '#FFE68A',
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-    textShadowColor: '#000',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-    marginTop: -2,
-  },
-  sideLabelNew: {
-    color: '#FFE68A',
-    backgroundColor: '#C4161C',
-    fontSize: 8.5,
-    fontWeight: '900',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 3,
-    marginTop: -2,
-  },
   emblemWrap: { alignItems: 'center', justifyContent: 'center', flex: 1 },
 
   // Active private room banner
@@ -904,18 +947,6 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingHorizontal: 8,
   },
-  goldRoundTile: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: 'rgba(14, 54, 118, 0.92)',
-    borderWidth: 2.5,
-    borderColor: '#F7C443',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  goldRoundImg: { width: 32, height: 32 },
 
   // Bottom Daily Gift / Spin row
   bottomActionsRow: {
@@ -925,28 +956,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
   },
-  cornerFloat: { alignItems: 'center', justifyContent: 'center', width: 54 },
-  freeTag: {
-    color: '#FFE066',
-    fontSize: 8.5,
-    fontWeight: '900',
-    includeFontPadding: false,
-    textShadowColor: '#000',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  cornerImg: { width: 32, height: 32 },
-  cornerSub: {
-    color: '#FFFFFF',
-    fontSize: 8,
-    fontWeight: '900',
-    includeFontPadding: false,
-    marginTop: 1,
-    textShadowColor: 'rgba(0,0,0,0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  spinImg: { width: 50, height: 50 },
 
   // Exact Reference Stepped 5-Tab Bottom Navigation Bar
   footerShell: {
@@ -1122,49 +1131,7 @@ const styles = StyleSheet.create({
   cancelLink: { paddingVertical: 4 },
   cancelLinkText: { color: '#9FC2EB', fontWeight: '700', fontSize: 12.5 },
 
-  // Dynamic Localized Label Overlays over Clean Textless Golden Button Plates
-  imgBtnWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  goldBarOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goldBarText3: {
-    color: '#341500',
-    fontSize: 13.5,
-    fontWeight: '900',
-    letterSpacing: 0.35,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: 'rgba(255, 248, 200, 0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  goldBarText3Sm: {
-    color: '#341500',
-    fontSize: 11.5,
-    fontWeight: '900',
-    letterSpacing: 0.25,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: 'rgba(255, 248, 200, 0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  goldBarText2: {
-    color: '#341500',
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: 'rgba(255, 248, 200, 0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
+  // Tournament localized label badge
   tourneyWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   tourneyLangPill: {
     position: 'absolute',
@@ -1183,87 +1150,5 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.4,
     includeFontPadding: false,
-  },
-  seasonTagWrap: {
-    position: 'absolute',
-    left: '5.7%',
-    width: '25.7%',
-    top: '20.2%',
-    height: '15.5%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seasonTagText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.25,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: '#2A085C',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  seasonNumWrap: {
-    position: 'absolute',
-    left: '8.6%',
-    width: '20.0%',
-    top: '43.0%',
-    height: '33.0%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seasonNumText: {
-    color: '#FFE87A',
-    fontSize: 17,
-    fontWeight: '900',
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: '#2A085C',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  claimLabelWrap: {
-    position: 'absolute',
-    left: '35.4%',
-    right: '6.4%',
-    top: '20.2%',
-    height: '57.2%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  claimLabelText: {
-    color: '#341500',
-    fontSize: 19,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: 'rgba(255, 248, 200, 0.88)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1.5,
-  },
-  spinLabelWrap: {
-    position: 'absolute',
-    left: '22%',
-    width: '56%',
-    top: '29%',
-    height: '26%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  spinLabelText: {
-    color: '#4B2200',
-    fontSize: 6.5,
-    fontWeight: '900',
-    textAlign: 'center',
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-    textShadowColor: 'rgba(255,255,255,0.65)',
-    textShadowOffset: { width: 0, height: 0.5 },
-    textShadowRadius: 1,
   },
 });

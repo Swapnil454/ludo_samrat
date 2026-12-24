@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
   Dimensions,
@@ -789,11 +789,6 @@ const styles = StyleSheet.create({
   tileOuter: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  tileSheen: {
-    position: 'absolute',
-    width: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.55)',
   },
   creditWrap: {
     position: 'absolute',

@@ -19,6 +19,22 @@ import type {
 
 export type ScreenName = 'auth' | 'lobby' | 'wallet' | 'add_coins' | 'store' | 'social' | 'offline' | 'lucky7' | 'match';
 
+export interface OfflineMatchConfig {
+  playType: 'computer' | 'pass_and_play';
+  themeId: 'default' | 'nature' | 'royal' | 'emerald';
+  mode: 'classic' | 'rush';
+  playerColor: 'blue' | 'red' | 'green' | 'yellow';
+  playerCount: 2 | 4;
+}
+
+export const DEFAULT_OFFLINE_CONFIG: OfflineMatchConfig = {
+  playType: 'computer',
+  themeId: 'default',
+  mode: 'classic',
+  playerColor: 'blue',
+  playerCount: 2,
+};
+
 export interface EquippedLoadout {
   board_id: string;
   dice_id: string;
@@ -57,6 +73,8 @@ interface AppContextValue {
   lastEmote: ActiveEmote | null;
   busy: boolean;
   loadout: EquippedLoadout;
+  offlineConfig: OfflineMatchConfig;
+  setOfflineConfig: (cfg: OfflineMatchConfig) => void;
   addCoinsTarget: 'online' | 'local';
   openAddCoins: (target: 'online' | 'local') => void;
   setLoadout: (l: EquippedLoadout) => void;
@@ -113,6 +131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastEmote, setLastEmote] = useState<ActiveEmote | null>(null);
   const [busy, setBusy] = useState(false);
   const [addCoinsTarget, setAddCoinsTarget] = useState<'online' | 'local'>('online');
+  const [offlineConfig, setOfflineConfig] = useState<OfflineMatchConfig>(DEFAULT_OFFLINE_CONFIG);
   const [loadout, setLoadout] = useState<EquippedLoadout>({
     board_id: 'board_royal_wood',
     dice_id: 'dice_gold_ivory',
@@ -617,6 +636,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       lastEmote,
       busy,
       loadout,
+      offlineConfig,
+      setOfflineConfig,
       addCoinsTarget,
       openAddCoins,
       setLoadout,
@@ -644,7 +665,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       screen, bootstrap, bootError, user, profile, stats, localDiamonds, spendDiamonds, addDiamonds, balances, tiers, wsStatus, queuingConfigId,
-      privateRoom, matchFound, roomSnapshot, matchEnded, lastToast, lastEmote, busy, loadout, addCoinsTarget, openAddCoins,
+      privateRoom, matchFound, roomSnapshot, matchEnded, lastToast, lastEmote, busy, loadout, offlineConfig, addCoinsTarget, openAddCoins,
       clearToast, refreshBootstrap, guestLogin, updateStatus, updateProfile, linkGoogleAccount, recordMatchStats, logout, refreshLobbyAndWallet,
       claimDailyBonus, joinQueue, cancelQueue, createPrivateRoom, joinPrivateRoom,
       startPrivateRoom, clearPrivateRoom, rollDice, moveToken, sendEmote, leaveMatch,
