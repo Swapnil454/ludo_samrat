@@ -79,8 +79,8 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
 
   const themes: readonly BoardThemeOption[] = useMemo(
     () => [
-      { id: 'default', name: 'DEFAULT', priceLabel: labels.free, image: THEME_DEFAULT },
-      { id: 'nature', name: 'NATURE', priceLabel: 'BUY ₹180.00', isPremium: true, image: THEME_NATURE },
+      { id: 'default', name: 'CLASSIC', priceLabel: labels.free, image: THEME_DEFAULT },
+      { id: 'nature', name: 'JUNGLE', priceLabel: labels.free, image: THEME_NATURE },
       { id: 'royal', name: 'ROYAL GOLD', priceLabel: labels.free, image: THEME_ROYAL },
       { id: 'emerald', name: 'EMERALD', priceLabel: labels.free, image: THEME_EMERALD },
     ],
@@ -90,7 +90,7 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
   const [browseIdx, setBrowseIdx] = useState(0);
   const [selectedId, setSelectedId] = useState<BoardThemeOption['id']>('default');
   const [unlockedIds, setUnlockedIds] = useState<Set<BoardThemeOption['id']>>(
-    () => new Set(['default', 'royal', 'emerald']),
+    () => new Set(['nature', 'default', 'royal', 'emerald']),
   );
 
   const activeTheme = themes[browseIdx];
@@ -145,6 +145,13 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
         ]}>
         {/* Main Centered Column */}
         <View style={styles.centerCol}>
+          {/* 3-Step Wizard Indicator Dots */}
+          <View style={styles.stepDotsRow}>
+            <View style={[styles.stepDot, styles.stepDotActive]} />
+            <View style={styles.stepDot} />
+            <View style={styles.stepDot} />
+          </View>
+
           {/* Gold Title */}
           <Text style={styles.titleTxt}>{labels.title}</Text>
 
@@ -156,11 +163,12 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
               </Text>
             </View>
 
-            <View style={[styles.blueCard, { width: cardW }]}>
+            <View style={[styles.blueCardOuter, { width: cardW }]}>
+            <View style={styles.blueCard}>
               {/* Subtle top-to-bottom glossy sapphire sheen */}
               <View pointerEvents="none" style={styles.cardInnerTopSheen} />
 
-              {/* FREE or Glossy Green BUY Pill */}
+              {/* FREE Pill */}
               {activeTheme.isPremium && !isUnlocked ? (
                 <Pressable
                   onPress={handleSelectCurrent}
@@ -174,7 +182,7 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
                 </View>
               )}
 
-              {/* Tall Vertical Cream/Gold-Framed Ludo Theme Preview */}
+              {/* Rounded Gold-Framed Ludo Theme Preview */}
               <View style={[styles.previewFrame, { width: previewW, height: previewH }]}>
                 <Image
                   source={activeTheme.image}
@@ -183,64 +191,60 @@ export function SelectThemeModal({ visible, onClose, onNext }: SelectThemeModalP
                 />
               </View>
 
-              {/* Bottom Controls: Gold ◀ | ✓ SELECTED | Gold ▶ */}
+              {/* Bottom Controls: Circular ◀ | ✓ SELECTED | Circular ▶ */}
               <View style={styles.controlsRow}>
                 <Pressable
                   onPress={handlePrev}
-                  hitSlop={12}
+                  hitSlop={10}
                   accessibilityLabel="Previous theme"
                   style={({ pressed }) => [styles.arrowBtn, pressed && styles.pressed]}>
-                  <View style={styles.triLeft} />
+                  <Text style={styles.arrowGlyph}>‹</Text>
                 </Pressable>
 
                 <Pressable
                   onPress={handleSelectCurrent}
                   style={({ pressed }) => [
-                    styles.selectBtnWrap,
+                    styles.selectBtnFace,
+                    isSelected && styles.selectBtnFaceActive,
                     pressed && styles.pressed,
                   ]}>
-                  <View style={styles.selectBtnLip} />
-                  <View style={[styles.selectBtnFace, !isSelected && styles.selectBtnFaceIdle]}>
-                    <View pointerEvents="none" style={styles.btnTopGloss} />
-                    {activeTheme.isPremium && !isUnlocked ? (
-                      <>
-                        <View style={styles.adIconWrap}>
-                          <Image source={ICON_AD_CLAPPER} resizeMode="contain" style={styles.adClapperImg} />
-                          <Text style={styles.adTagTxt}>AD</Text>
-                        </View>
-                        <Text style={styles.selectBtnTxt}>Try Now</Text>
-                      </>
-                    ) : (
-                      <>
-                        {isSelected ? <Text style={styles.checkMark}>✓</Text> : null}
-                        <Text style={styles.selectBtnTxt}>
-                          {isSelected ? labels.selected : labels.select}
-                        </Text>
-                      </>
-                    )}
-                  </View>
+                  <View pointerEvents="none" style={styles.btnTopGloss} />
+                  {activeTheme.isPremium && !isUnlocked ? (
+                    <>
+                      <View style={styles.adIconWrap}>
+                        <Image source={ICON_AD_CLAPPER} resizeMode="contain" style={styles.adClapperImg} />
+                        <Text style={styles.adTagTxt}>AD</Text>
+                      </View>
+                      <Text style={styles.selectBtnTxt}>Try Now</Text>
+                    </>
+                  ) : (
+                    <>
+                      {isSelected ? <Text style={styles.checkMark}>✓</Text> : null}
+                      <Text style={styles.selectBtnTxt}>
+                        {isSelected ? labels.selected : labels.select}
+                      </Text>
+                    </>
+                  )}
                 </Pressable>
 
                 <Pressable
                   onPress={handleNextTheme}
-                  hitSlop={12}
+                  hitSlop={10}
                   accessibilityLabel="Next theme"
                   style={({ pressed }) => [styles.arrowBtn, pressed && styles.pressed]}>
-                  <View style={styles.triRight} />
+                  <Text style={styles.arrowGlyph}>›</Text>
                 </Pressable>
               </View>
             </View>
+            </View>
           </View>
 
-          {/* Glossy Royal Blue NEXT Button */}
+          {/* Sleek Uniform-Border Glossy Golden NEXT Button */}
           <Pressable
             onPress={handleProceed}
-            style={({ pressed }) => [styles.nextBtnWrap, pressed && styles.pressed]}>
-            <View style={styles.nextBtnLip} />
-            <View style={styles.nextBtnFace}>
-              <View pointerEvents="none" style={styles.btnTopGloss} />
-              <Text style={styles.nextBtnTxt}>{labels.next}</Text>
-            </View>
+            style={({ pressed }) => [styles.nextBtnFace, pressed && styles.pressed]}>
+            <View pointerEvents="none" style={styles.btnTopGlossGold} />
+            <Text style={styles.nextBtnTxt}>{labels.next}</Text>
           </Pressable>
 
           {/* Subtitle Caption */}
@@ -277,89 +281,117 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  stepDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 200, 66, 0.45)',
+  },
+  stepDotActive: {
+    width: 24,
+    backgroundColor: '#F5C842',
+    borderColor: '#FFF3B0',
+  },
   pressed: { opacity: 0.88, transform: [{ scale: 0.94 }] },
 
   titleTxt: {
-    color: '#F7D362',
-    fontSize: 23,
+    color: '#FFE066',
+    fontSize: 22,
     fontWeight: '900',
-    letterSpacing: 0.6,
-    marginBottom: 14,
+    letterSpacing: 1.0,
+    marginBottom: 10,
     includeFontPadding: false,
-    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textShadowColor: 'rgba(0, 0, 0, 0.90)',
     textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
+    textShadowRadius: 4,
   },
 
   cardContainer: {
     alignItems: 'center',
     position: 'relative',
-    paddingTop: 19,
+    paddingTop: 18,
   },
   maroonPill: {
     position: 'absolute',
     top: 0,
     zIndex: 10,
-    minWidth: 162,
-    paddingHorizontal: 22,
+    minWidth: 164,
+    paddingHorizontal: 24,
     paddingVertical: 6.5,
     borderRadius: 999,
-    backgroundColor: '#4E0A0C',
+    backgroundColor: '#5B0B10',
     borderWidth: 2,
-    borderColor: '#E8BC3C',
+    borderColor: '#F5C842',
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 8,
+    elevation: 10,
   },
   maroonPillTxt: {
-    color: '#F9C94A',
-    fontSize: 18,
+    color: '#FFE066',
+    fontSize: 16.5,
     fontWeight: '900',
-    fontStyle: 'italic',
-    letterSpacing: 0.8,
+    letterSpacing: 1.1,
     includeFontPadding: false,
-    textShadowColor: 'rgba(0,0,0,0.75)',
+    textShadowColor: 'rgba(0,0,0,0.8)',
     textShadowOffset: { width: 0, height: 1.5 },
     textShadowRadius: 2,
   },
 
+  blueCardOuter: {
+    borderRadius: 22,
+    padding: 2.5,
+    backgroundColor: '#F5C842',
+    borderWidth: 1,
+    borderColor: '#9A6700',
+    elevation: 14,
+  },
   blueCard: {
-    backgroundColor: '#052F6F',
-    borderWidth: 1.8,
-    borderColor: '#E5B23A',
-    borderRadius: 4,
+    width: '100%',
+    backgroundColor: '#072E70',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 240, 175, 0.45)',
+    borderRadius: 19.5,
     paddingTop: 28,
-    paddingBottom: 16,
+    paddingBottom: 15,
     paddingHorizontal: 14,
     alignItems: 'center',
     gap: 10,
     position: 'relative',
     overflow: 'hidden',
-    elevation: 6,
   },
   cardInnerTopSheen: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: '45%',
-    backgroundColor: 'rgba(28, 108, 212, 0.22)',
+    height: '38%',
+    backgroundColor: 'rgba(66, 146, 245, 0.16)',
   },
 
   freePill: {
-    minWidth: 74,
+    minWidth: 78,
     paddingHorizontal: 16,
     paddingVertical: 4,
-    borderRadius: 4,
-    backgroundColor: '#094396',
-    borderWidth: 1,
-    borderColor: 'rgba(130, 192, 255, 0.45)',
+    borderRadius: 999,
+    backgroundColor: '#13A34A',
+    borderWidth: 1.5,
+    borderColor: '#8EF2B2',
     alignItems: 'center',
+    elevation: 3,
   },
   freePillTxt: {
     color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
     includeFontPadding: false,
   },
   buyPill: {
@@ -421,11 +453,12 @@ const styles = StyleSheet.create({
   },
 
   previewFrame: {
-    borderWidth: 2,
-    borderColor: '#FFF0AC',
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: '#FFE88A',
     overflow: 'hidden',
     backgroundColor: '#0A2C5C',
-    elevation: 4,
+    elevation: 8,
   },
 
   controlsRow: {
@@ -433,66 +466,48 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    marginTop: 6,
+    paddingHorizontal: 6,
+    marginTop: 4,
   },
   arrowBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#0D4CA6',
+    borderWidth: 1.8,
+    borderColor: '#F5C842',
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 4,
   },
-  triLeft: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 15,
-    borderBottomWidth: 15,
-    borderRightWidth: 26,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRightColor: '#FFDA24',
-  },
-  triRight: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 15,
-    borderBottomWidth: 15,
-    borderLeftWidth: 26,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#FFDA24',
+  arrowGlyph: {
+    color: '#FFE066',
+    fontSize: 28,
+    fontWeight: '900',
+    lineHeight: 30,
+    marginTop: -2,
+    includeFontPadding: false,
   },
 
-  selectBtnWrap: {
-    minWidth: 128,
-    position: 'relative',
-    paddingBottom: 3,
-  },
-  selectBtnLip: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 999,
-    backgroundColor: '#042454',
-  },
   selectBtnFace: {
+    minWidth: 132,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#0D4CA6',
-    borderWidth: 2,
-    borderColor: '#F5C434',
+    gap: 6,
+    backgroundColor: '#1260CC',
+    borderWidth: 1.8,
+    borderColor: '#F5C842',
     borderRadius: 999,
-    paddingVertical: 7,
+    paddingVertical: 7.5,
     paddingHorizontal: 18,
     overflow: 'hidden',
     position: 'relative',
+    elevation: 5,
   },
-  selectBtnFaceIdle: {
-    backgroundColor: '#125EC6',
+  selectBtnFaceActive: {
+    backgroundColor: '#0F8E43',
+    borderColor: '#9EF5BC',
   },
   btnTopGloss: {
     position: 'absolute',
@@ -501,68 +516,63 @@ const styles = StyleSheet.create({
     right: 14,
     height: '38%',
     borderRadius: 999,
-    backgroundColor: 'rgba(130, 198, 255, 0.28)',
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+  },
+  btnTopGlossGold: {
+    position: 'absolute',
+    top: 2,
+    left: 16,
+    right: 16,
+    height: '38%',
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
   },
   checkMark: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '900',
     includeFontPadding: false,
   },
   selectBtnTxt: {
     color: '#FFFFFF',
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: '900',
+    letterSpacing: 0.5,
     includeFontPadding: false,
     textShadowColor: 'rgba(0,0,0,0.45)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 1,
   },
 
-  nextBtnWrap: {
-    minWidth: 158,
-    marginTop: 14,
-    position: 'relative',
-    paddingBottom: 3,
-  },
-  nextBtnLip: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 999,
-    backgroundColor: '#042454',
-  },
   nextBtnFace: {
-    backgroundColor: '#0E58BC',
+    minWidth: 164,
+    marginTop: 14,
+    backgroundColor: '#F5B82E',
     borderWidth: 2,
-    borderColor: '#F5C434',
+    borderColor: '#FFF0A6',
     borderRadius: 999,
-    paddingVertical: 7.5,
-    paddingHorizontal: 32,
+    paddingVertical: 9,
+    paddingHorizontal: 34,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'relative',
+    elevation: 8,
   },
   nextBtnTxt: {
-    color: '#FFFFFF',
-    fontSize: 16.5,
+    color: '#3B1700',
+    fontSize: 15.5,
     fontWeight: '900',
-    letterSpacing: 0.6,
+    letterSpacing: 1.0,
     includeFontPadding: false,
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
   },
 
   playWithTxt: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    marginTop: 9,
+    color: '#DCEBFF',
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginTop: 8,
     includeFontPadding: false,
     textShadowColor: 'rgba(0,0,0,0.7)',
     textShadowOffset: { width: 0, height: 1 },

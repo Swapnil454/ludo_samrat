@@ -40,7 +40,7 @@ export function SelectGameModeModal({
         rush: 'रश मोड',
         next: 'पुढे',
         classicDesc: 'पारंपारिक ४ टोकन लुडो. सर्व ४ टोकन घरात पोहोचवणारा जिंकतो.',
-        rushDesc: 'जलद सामने! २x टर्बो वेग आणि वेळेवर आधारित झटपट विजय.',
+        rushDesc: 'सर्व ४ खेळाडू एकाच वेळी खेळतात! घराबाहेर पडण्यासाठी ६ ची गरज नाही.',
         gotIt: 'समजले',
       };
     }
@@ -51,7 +51,7 @@ export function SelectGameModeModal({
         rush: 'रश मोड',
         next: 'आगे',
         classicDesc: 'क्लासिक 4 टोकन लुडो। सबसे पहले चारों टोकन घर पहुँचाएँ।',
-        rushDesc: 'तेज़ मैच! 2x तेज़ गति और त्वरित जीत के नियम।',
+        rushDesc: 'सभी 4 खिलाड़ी एक साथ खेलते हैं! घर से निकलने के लिए 6 की ज़रूरत नहीं।',
         gotIt: 'समझ गया',
       };
     }
@@ -61,7 +61,7 @@ export function SelectGameModeModal({
       rush: 'RUSH MODE',
       next: 'NEXT',
       classicDesc: 'Traditional 4-token Ludo. Be the first to bring all 4 pawns home.',
-      rushDesc: 'Fast-paced action! Quick turn timer and speedy home runs.',
+      rushDesc: 'All 4 players play in parallel! No 6 needed to leave home.',
       gotIt: 'GOT IT',
     };
   }, [lang]);
@@ -112,8 +112,16 @@ export function SelectGameModeModal({
           },
         ]}>
         <View style={styles.centerCol}>
+          {/* 3-Step Wizard Indicator Dots */}
+          <View style={styles.stepDotsRow}>
+            <View style={styles.stepDotDone} />
+            <View style={[styles.stepDot, styles.stepDotActive]} />
+            <View style={styles.stepDot} />
+          </View>
+
           {/* Main Royal Sapphire Gold-Bordered Card */}
-          <View style={[styles.card, { width: cardW }]}>
+          <View style={[styles.cardOuter, { width: cardW }]}>
+          <View style={styles.card}>
             <View pointerEvents="none" style={styles.cardTopSheen} />
 
             {/* Header Row with Title & Gold ? Help Button */}
@@ -134,16 +142,14 @@ export function SelectGameModeModal({
               {renderModeRow('rush', labels.rush)}
             </View>
           </View>
+          </View>
 
-          {/* Glossy Royal Blue NEXT Button */}
+          {/* Sleek Uniform-Border Glossy Golden NEXT Button */}
           <Pressable
             onPress={() => onNext(mode)}
-            style={({ pressed }) => [styles.nextBtnWrap, pressed && styles.pressed]}>
-            <View style={styles.nextBtnLip} />
-            <View style={styles.nextBtnFace}>
-              <View pointerEvents="none" style={styles.btnTopGloss} />
-              <Text style={styles.nextBtnTxt}>{labels.next}</Text>
-            </View>
+            style={({ pressed }) => [styles.nextBtnFace, pressed && styles.pressed]}>
+            <View pointerEvents="none" style={styles.btnTopGlossGold} />
+            <Text style={styles.nextBtnTxt}>{labels.next}</Text>
           </Pressable>
         </View>
 
@@ -190,27 +196,62 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerCol: { alignItems: 'center', justifyContent: 'center' },
+  stepDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 200, 66, 0.45)',
+  },
+  stepDotDone: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#22C55E',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  stepDotActive: {
+    width: 24,
+    backgroundColor: '#F5C842',
+    borderColor: '#FFF3B0',
+  },
   pressed: { opacity: 0.88, transform: [{ scale: 0.94 }] },
 
+  cardOuter: {
+    borderRadius: 22,
+    padding: 2.5,
+    backgroundColor: '#F5C842',
+    borderWidth: 1,
+    borderColor: '#9A6700',
+    elevation: 14,
+  },
   card: {
-    backgroundColor: '#052B68',
-    borderWidth: 2,
-    borderColor: '#F4C64E',
-    borderRadius: 4,
+    width: '100%',
+    backgroundColor: '#072E70',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 240, 175, 0.45)',
+    borderRadius: 19.5,
     paddingTop: 18,
     paddingBottom: 24,
     paddingHorizontal: 18,
     position: 'relative',
     overflow: 'hidden',
-    elevation: 8,
   },
   cardTopSheen: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: '44%',
-    backgroundColor: 'rgba(30, 108, 212, 0.22)',
+    height: '40%',
+    backgroundColor: 'rgba(66, 146, 245, 0.16)',
   },
 
   headerRow: {
@@ -325,52 +366,36 @@ const styles = StyleSheet.create({
   dieImg: { width: 42, height: 42 },
   dieDim: { opacity: 0.36 },
 
-  nextBtnWrap: {
-    minWidth: 142,
-    marginTop: 18,
-    position: 'relative',
-    paddingBottom: 3,
-  },
-  nextBtnLip: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 999,
-    backgroundColor: '#042454',
-  },
   nextBtnFace: {
-    backgroundColor: '#0E58BC',
+    minWidth: 164,
+    marginTop: 16,
+    backgroundColor: '#F5B82E',
     borderWidth: 2,
-    borderColor: '#F5C434',
+    borderColor: '#FFF0A6',
     borderRadius: 999,
-    paddingVertical: 7.5,
-    paddingHorizontal: 30,
+    paddingVertical: 9,
+    paddingHorizontal: 34,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'relative',
-    elevation: 6,
+    elevation: 8,
   },
-  btnTopGloss: {
+  btnTopGlossGold: {
     position: 'absolute',
     top: 2,
-    left: 14,
-    right: 14,
+    left: 16,
+    right: 16,
     height: '38%',
     borderRadius: 999,
-    backgroundColor: 'rgba(130, 198, 255, 0.28)',
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
   },
   nextBtnTxt: {
-    color: '#FFFFFF',
-    fontSize: 16.5,
+    color: '#3B1700',
+    fontSize: 15.5,
     fontWeight: '900',
-    letterSpacing: 0.6,
+    letterSpacing: 1.0,
     includeFontPadding: false,
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
   },
 
   backBtn: {

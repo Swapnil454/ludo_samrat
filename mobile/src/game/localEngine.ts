@@ -6,16 +6,19 @@ export interface LocalRulesConfig {
   tokensPerPlayer: number;
   requireSixToExit: boolean;
   quickFirstWins: boolean;
+  teamUp?: boolean;
 }
 
 export interface LocalSeatInput {
   seat: number;
   name: string;
   isBot: boolean;
+  team?: 1 | 2;
 }
 
 export interface LocalPlayerState extends PlayerState {
   name: string;
+  team?: 1 | 2;
 }
 
 export interface LocalMatchState {
@@ -70,11 +73,13 @@ export function createLocalMatch(
   seats: LocalSeatInput[],
   entryFee = 0,
   rakeBps = 1000,
+  options?: { teamUp?: boolean },
 ): LocalMatchState {
+  const teamUp = Boolean(options?.teamUp);
   const rules: LocalRulesConfig =
     mode === 'quick'
-      ? { mode: 'quick', tokensPerPlayer: 2, requireSixToExit: false, quickFirstWins: true }
-      : { mode: 'classic', tokensPerPlayer: 4, requireSixToExit: true, quickFirstWins: false };
+      ? { mode: 'quick', tokensPerPlayer: 2, requireSixToExit: false, quickFirstWins: true, teamUp }
+      : { mode: 'classic', tokensPerPlayer: 4, requireSixToExit: true, quickFirstWins: false, teamUp };
 
   const sorted = [...seats].sort((a, b) => a.seat - b.seat);
   const players: LocalPlayerState[] = sorted.map(s => ({
@@ -82,6 +87,7 @@ export function createLocalMatch(
     user_id: `local_${s.seat}`,
     name: s.name,
     is_bot: s.isBot,
+    team: s.team,
     status: 'active',
     rank: 0,
     tokens: Array(rules.tokensPerPlayer).fill(-1),
@@ -208,17 +214,27 @@ export function applyLocalMove(
   const captured: LocalCapturedToken[] = [];
   const destCell = globalCell(seat, to);
   if (destCell >= 0 && !SAFE_CELLS.has(destCell)) {
-    state.players.forEach(opp => {
-      if (opp.seat === seat || opp.status !== 'active') {
-        return;
-      }
+    // Real Ludo rules:
+    // 1. Teammates (same team number) can NEVER capture each other.
+    // 2. When 2+ opponent pawns (same player or same team) occupy the same square,
+    //    they form a safe pair/blockade and CANNOT be captured!
+    const defenders = state.players.filter(
+      opp => opp.seat !== seat && opp.status === 'active' && !areTeammates(p, opp),
+    );
+    const matchingTokens: Array<{ opp: LocalPlayerState; tokenId: number; oppProg: number }> = [];
+    defenders.forEach(opp => {
       opp.tokens.forEach((oppProg, oppTokId) => {
         if (globalCell(opp.seat, oppProg) === destCell) {
-          opp.tokens[oppTokId] = -1;
-          captured.push({ seat: opp.seat, tokenId: oppTokId, fromProgress: oppProg });
+          matchingTokens.push({ opp, tokenId: oppTokId, oppProg });
         }
       });
     });
+
+    if (matchingTokens.length === 1) {
+      const hit = matchingTokens[0];
+      hit.opp.tokens[hit.tokenId] = -1;
+      captured.push({ seat: hit.opp.seat, tokenId: hit.tokenId, fromProgress: hit.oppProg });
+    }
   }
 
   const reachedHome = to === 56;
@@ -329,13 +345,27 @@ export function cloneLocalState(state: LocalMatchState): LocalMatchState {
   };
 }
 
+function areTeammates(a: LocalPlayerState, b: LocalPlayerState): boolean {
+  return Boolean(a.team && b.team && a.team === b.team);
+}
+
 function wouldCapture(state: LocalMatchState, seat: number, cell: number): boolean {
-  return state.players.some(
-    opp =>
-      opp.seat !== seat &&
-      opp.status === 'active' &&
-      opp.tokens.some(prog => globalCell(opp.seat, prog) === cell),
-  );
+  const actor = state.players.find(pl => pl.seat === seat);
+  if (!actor) {
+    return false;
+  }
+  let count = 0;
+  for (const opp of state.players) {
+    if (opp.seat === seat || opp.status !== 'active' || areTeammates(actor, opp)) {
+      continue;
+    }
+    for (const prog of opp.tokens) {
+      if (globalCell(opp.seat, prog) === cell) {
+        count += 1;
+      }
+    }
+  }
+  return count === 1;
 }
 
 function advanceTurn(state: LocalMatchState): void {
@@ -362,6 +392,26 @@ function nextWinnerRank(state: LocalMatchState): number {
 }
 
 function checkMatchEnd(state: LocalMatchState): boolean {
+  if (state.rules.teamUp) {
+    const team1 = state.players.filter(p => p.team === 1);
+    const team2 = state.players.filter(p => p.team === 2);
+    const t1Done = team1.length > 0 && team1.every(p => p.status === 'finished');
+    const t2Done = team2.length > 0 && team2.every(p => p.status === 'finished');
+    if (t1Done || t2Done) {
+      const winners = t1Done ? team1 : team2;
+      const losers = t1Done ? team2 : team1;
+      winners.forEach(p => {
+        p.rank = 1;
+        p.status = 'finished';
+      });
+      losers.forEach(p => {
+        p.rank = 2;
+      });
+      return true;
+    }
+    return false;
+  }
+
   const finished = state.players.filter(p => p.status === 'finished').length;
   const active = state.players.filter(p => p.status === 'active').length;
   if ((state.rules.quickFirstWins && finished >= 1) || active <= 1) {

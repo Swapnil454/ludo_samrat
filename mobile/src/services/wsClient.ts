@@ -1,11 +1,12 @@
 import { ENV } from '../config/env';
 import type { ClientEnvelope, ServerEnvelope } from '../types/protocol';
+import { sessionStorage } from './storage';
 
 export type WSStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 type EventListener = (env: ServerEnvelope<any>) => void;
 type StatusListener = (status: WSStatus) => void;
 
-const MAX_BACKOFF_MS = 15000;
+const MAX_BACKOFF_MS = 5000;
 const HEARTBEAT_MS = 25000;
 
 /**
@@ -54,8 +55,25 @@ class GameWSClient {
   connect(accessToken: string): void {
     this.token = accessToken;
     this.manuallyClosed = false;
+    this.attempt = 0;
     this.clearTimers();
     this.openSocket(false);
+  }
+
+  /** Immediately reconnects with the latest session token if not already OPEN or CONNECTING. */
+  ensureConnected(): void {
+    const latest = sessionStorage.getTokens()?.access_token ?? this.token;
+    if (!latest) {
+      return;
+    }
+    this.token = latest;
+    this.manuallyClosed = false;
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+    this.attempt = 0;
+    this.clearTimers();
+    this.openSocket(this.status === 'reconnecting');
   }
 
   disconnect(): void {
@@ -134,11 +152,13 @@ class GameWSClient {
   }
 
   private openSocket(isReconnect: boolean): void {
-    if (!this.token) {
+    const latestToken = sessionStorage.getTokens()?.access_token ?? this.token;
+    if (!latestToken) {
       return;
     }
+    this.token = latestToken;
     this.setStatus(isReconnect ? 'reconnecting' : 'connecting');
-    const url = `${ENV.WS_URL}?token=${encodeURIComponent(this.token)}`;
+    const url = `${ENV.WS_URL}?token=${encodeURIComponent(latestToken)}`;
     const ws = new WebSocket(url);
     this.ws = ws;
 
@@ -182,7 +202,7 @@ class GameWSClient {
   }
 
   private scheduleReconnect(): void {
-    const delay = Math.min(1000 * 2 ** this.attempt, MAX_BACKOFF_MS);
+    const delay = Math.min(500 * 2 ** this.attempt, MAX_BACKOFF_MS);
     this.attempt += 1;
     this.setStatus('reconnecting');
     this.reconnectTimer = setTimeout(() => {

@@ -4,8 +4,8 @@ import {
   BackHandler,
   Easing,
   Image,
-  Modal,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../app/AppContext';
+import { CaptureBurstPool, type CaptureBurstHandle } from '../components/CaptureBurstPool';
 import { VictorySkyblasters } from '../components/VictorySkyblasters';
 import { tokenToGridCoord } from '../game/boardLayout';
 import {
@@ -26,21 +27,76 @@ import {
   type LocalMatchState,
 } from '../game/localEngine';
 import { useTranslation } from '../i18n/I18nContext';
+import { localDb } from '../db/localDb';
 import { safeVibrate } from '../utils/haptics';
 
 const HOME_BG = require('../assets/home/ludo_home_bg.webp');
-const THEME_NATURE_BG = require('../assets/themes/theme_nature.webp');
+const BG_NATURE_GRASS = require('../assets/themes/bg_nature_grass.webp');
 const BOARD_PRO_CLASSIC = require('../assets/themes/board_pro_classic.webp');
+const BOARD_NATURE = require('../assets/themes/board_nature.webp');
+const WOOD_STUMP_DISC = require('../assets/themes/wood_stump_disc.webp');
 const DOCK_CONSOLE_PRO = require('../assets/themes/dock_console_pro.webp');
 const PIN_STAND_MAROON = require('../assets/themes/pin_stand_maroon.webp');
 const RING_SELECT_DASHED = require('../assets/themes/ring_select_dashed.webp');
 const VICTORY_CROWN = require('../assets/themes/victory_crown.webp');
-const FW_GLOW = require('../assets/themes/fw_glow.webp');
+const SCROLL_HEADER_PRO = require('../assets/themes/scroll_header_pro.webp');
+const ICON_WIN_BACK = require('../assets/themes/icon_win_back.webp');
+const ICON_WIN_HOME = require('../assets/themes/icon_win_home.webp');
+const ICON_WIN_SHARE = require('../assets/themes/icon_win_share.webp');
+const ICON_WIN_REPLAY = require('../assets/themes/icon_win_replay.webp');
+const TOP_COIN_SPARKLE = require('../assets/home/top_coin_sparkle.webp');
+const TOP_DIAMOND_SPARKLE = require('../assets/home/top_gem_sparkle.webp');
+const ICON_GLOBE = require('../assets/profile/icon_globe.webp');
+const GIFT_BOX_MINI = require('../assets/gift/gift_box_home_3d.webp');
+const ONLINE_AVATARS: readonly number[] = [
+  require('../assets/themes/avatar_online_0.webp'),
+  require('../assets/themes/avatar_online_1.webp'),
+  require('../assets/themes/avatar_online_2.webp'),
+  require('../assets/themes/avatar_online_3.webp'),
+  require('../assets/themes/avatar_online_4.webp'),
+  require('../assets/themes/avatar_online_5.webp'),
+];
 
 const PIN_RED = require('../assets/themes/token_pin_red.webp');
 const PIN_GREEN = require('../assets/themes/token_pin_green.webp');
 const PIN_YELLOW = require('../assets/themes/token_pin_yellow.webp');
 const PIN_BLUE = require('../assets/themes/token_pin_blue.webp');
+
+const BUG_RED = require('../assets/themes/bug_red.webp');
+const BUG_GREEN = require('../assets/themes/bug_green.webp');
+const BUG_YELLOW = require('../assets/themes/bug_yellow.webp');
+const BUG_BLUE = require('../assets/themes/bug_blue.webp');
+const BUG_WING_LEFT = require('../assets/themes/bug_wing_left.webp');
+const BUG_WING_RIGHT = require('../assets/themes/bug_wing_right.webp');
+
+const HAMMER_RED = require('../assets/themes/token_hammer_red.webp');
+const HAMMER_GREEN = require('../assets/themes/token_hammer_green.webp');
+const HAMMER_YELLOW = require('../assets/themes/token_hammer_yellow.webp');
+const HAMMER_BLUE = require('../assets/themes/token_hammer_blue.webp');
+
+const NINJA_RED = require('../assets/themes/token_ninja_red.webp');
+const NINJA_GREEN = require('../assets/themes/token_ninja_green.webp');
+const NINJA_YELLOW = require('../assets/themes/token_ninja_yellow.webp');
+const NINJA_BLUE = require('../assets/themes/token_ninja_blue.webp');
+
+const MASCOT_RED = require('../assets/themes/token_mascot_red.webp');
+const MASCOT_GREEN = require('../assets/themes/token_mascot_green.webp');
+const MASCOT_YELLOW = require('../assets/themes/token_mascot_yellow.webp');
+const MASCOT_BLUE = require('../assets/themes/token_mascot_blue.webp');
+
+const WIND_SWIRL_RINGS: Record<ColorKey, number> = {
+  red: require('../assets/themes/ring_wind_swirl_red.webp'),
+  green: require('../assets/themes/ring_wind_swirl_green.webp'),
+  yellow: require('../assets/themes/ring_wind_swirl_yellow.webp'),
+  blue: require('../assets/themes/ring_wind_swirl_blue.webp'),
+};
+
+const HAMMER_THUNDER_RINGS: Record<ColorKey, number> = {
+  red: require('../assets/themes/ring_hammer_thunder_red.webp'),
+  green: require('../assets/themes/ring_hammer_thunder_green.webp'),
+  yellow: require('../assets/themes/ring_hammer_thunder_yellow.webp'),
+  blue: require('../assets/themes/ring_hammer_thunder_blue.webp'),
+};
 
 type ColorKey = 'red' | 'green' | 'yellow' | 'blue';
 
@@ -230,12 +286,275 @@ const DIE_REST: Record<ColorKey, readonly number[]> = {
 // Exact dock_console_pro.webp ratio (2160 x 432 => 5 : 1)
 const DOCK_ASPECT = 216 / 1080;
 
-const SEAT_META: Record<number, { key: ColorKey; pin: number }> = {
-  0: { key: 'red', pin: PIN_RED },
-  1: { key: 'green', pin: PIN_GREEN },
-  2: { key: 'yellow', pin: PIN_YELLOW },
-  3: { key: 'blue', pin: PIN_BLUE },
+const SEAT_META: Record<
+  number,
+  { key: ColorKey; pin: number; bug: number; hammer: number; ninja: number; mascot: number }
+> = {
+  0: { key: 'red', pin: PIN_RED, bug: BUG_RED, hammer: HAMMER_RED, ninja: NINJA_RED, mascot: MASCOT_RED },
+  1: { key: 'green', pin: PIN_GREEN, bug: BUG_GREEN, hammer: HAMMER_GREEN, ninja: NINJA_GREEN, mascot: MASCOT_GREEN },
+  2: { key: 'yellow', pin: PIN_YELLOW, bug: BUG_YELLOW, hammer: HAMMER_YELLOW, ninja: NINJA_YELLOW, mascot: MASCOT_YELLOW },
+  3: { key: 'blue', pin: PIN_BLUE, bug: BUG_BLUE, hammer: HAMMER_BLUE, ninja: NINJA_BLUE, mascot: MASCOT_BLUE },
 };
+
+// Spinning circular wind vortex base aura for active Wind Ninja (3rd) & Cool Mascot (4th) pawns!
+const WindSwirlRing = React.memo(function WindSwirlRing({
+  size,
+  footX,
+  footY,
+  colorKey,
+}: {
+  size: number;
+  footX: number;
+  footY: number;
+  colorKey: ColorKey;
+}) {
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    spin.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 880,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
+      { iterations: -1, resetBeforeIteration: true },
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [spin]);
+
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        width: size,
+        height: size,
+        left: footX - size / 2,
+        top: footY - size * 0.5,
+        zIndex: 11,
+        transform: [{ rotate }],
+      }}>
+      <Image source={WIND_SWIRL_RINGS[colorKey]} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} />
+    </Animated.View>
+  );
+});
+
+// Electric pulsing & rotating thunder shockwave aura for active Hammer (2nd) pawns!
+const HammerThunderRing = React.memo(function HammerThunderRing({
+  size,
+  footX,
+  footY,
+  colorKey,
+}: {
+  size: number;
+  footX: number;
+  footY: number;
+  colorKey: ColorKey;
+}) {
+  const spin = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    spin.setValue(0);
+    pulse.setValue(0);
+    const sLoop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 1600,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
+      { iterations: -1, resetBeforeIteration: true },
+    );
+    const pLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 360, easing: Easing.out(Easing.quad), isInteraction: false, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 360, easing: Easing.in(Easing.quad), isInteraction: false, useNativeDriver: true }),
+      ]),
+      { iterations: -1, resetBeforeIteration: true },
+    );
+    sLoop.start();
+    pLoop.start();
+    return () => {
+      sLoop.stop();
+      pLoop.stop();
+    };
+  }, [spin, pulse]);
+
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.1] });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        width: size,
+        height: size,
+        left: footX - size / 2,
+        top: footY - size * 0.5,
+        zIndex: 11,
+        transform: [{ rotate }, { scale }],
+      }}>
+      <Image source={HAMMER_THUNDER_RINGS[colorKey]} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} />
+    </Animated.View>
+  );
+});
+
+// Active animation personality per special token style (Hammer power-slam, Wind cyclone hover, Mascot cool sway!)
+const SpecialPawnArt = React.memo(function SpecialPawnArt({
+  source,
+  size,
+  kind,
+  active,
+}: {
+  source: number;
+  size: number;
+  kind: 'hammer' | 'ninja' | 'mascot';
+  active: boolean;
+}) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!active) {
+      anim.setValue(0);
+      return;
+    }
+    const dur = kind === 'hammer' ? 340 : 420;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: dur, easing: Easing.inOut(Easing.sin), isInteraction: false, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: dur, easing: Easing.inOut(Easing.sin), isInteraction: false, useNativeDriver: true }),
+      ]),
+      { iterations: -1, resetBeforeIteration: true },
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [active, kind, anim]);
+
+  const rot = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: kind === 'hammer' ? ['-9deg', '8deg'] : ['-5deg', '5deg'],
+  });
+  const ty = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, kind === 'ninja' ? -5.5 : -4],
+  });
+  const sc = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, active ? (kind === 'hammer' ? 1.09 : 1.06) : 1],
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ translateY: ty }, { rotate: rot }, { scale: sc }],
+      }}>
+      <Image source={source} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} />
+    </Animated.View>
+  );
+});
+
+// Cute Nature Bug Pawn with isolated native-thread flapping translucent insect wings when active/moving!
+const FlyingBug = React.memo(function FlyingBug({
+  source,
+  size,
+  flying,
+}: {
+  source: number;
+  size: number;
+  flying: boolean;
+}) {
+  const flap = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!flying) {
+      flap.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(flap, {
+          toValue: 1,
+          duration: 85,
+          easing: Easing.inOut(Easing.sin),
+          isInteraction: false,
+          useNativeDriver: true,
+        }),
+        Animated.timing(flap, {
+          toValue: 0,
+          duration: 85,
+          easing: Easing.inOut(Easing.sin),
+          isInteraction: false,
+          useNativeDriver: true,
+        }),
+      ]),
+      { iterations: -1, resetBeforeIteration: true },
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+    };
+  }, [flying, flap]);
+
+  const wingW = size * 0.88;
+  const wingH = size * 0.68;
+  const leftRot = flap.interpolate({ inputRange: [0, 1], outputRange: ['-26deg', '18deg'] });
+  const rightRot = flap.interpolate({ inputRange: [0, 1], outputRange: ['26deg', '-18deg'] });
+  const hoverY = flap.interpolate({ inputRange: [0, 1], outputRange: [0, -3.5] });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'visible',
+        transform: [{ translateY: hoverY }],
+      }}>
+      {flying ? (
+        <>
+          <Animated.Image
+            source={BUG_WING_LEFT}
+            resizeMode="contain"
+            fadeDuration={0}
+            style={{
+              position: 'absolute',
+              width: wingW,
+              height: wingH,
+              left: -wingW * 0.56,
+              top: size * 0.04,
+              transform: [{ rotate: leftRot }],
+            }}
+          />
+          <Animated.Image
+            source={BUG_WING_RIGHT}
+            resizeMode="contain"
+            fadeDuration={0}
+            style={{
+              position: 'absolute',
+              width: wingW,
+              height: wingH,
+              right: -wingW * 0.56,
+              top: size * 0.04,
+              transform: [{ rotate: rightRot }],
+            }}
+          />
+        </>
+      ) : null}
+      <Image source={source} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} />
+    </Animated.View>
+  );
+});
 
 const COLOR_TO_SEAT: Record<ColorKey, number> = { red: 0, green: 1, yellow: 2, blue: 3 };
 const OPPOSITE_SEAT: Record<number, number> = { 0: 2, 1: 3, 2: 0, 3: 1 };
@@ -249,14 +568,31 @@ const YARD_NESTS: Record<number, readonly [number, number][]> = {
 
 const RANK_COLORS = ['#FFD54F', '#E2E8F0', '#F59E0B', '#94A3B8'];
 
-function getCellCenter(seat: number, tokenId: number, progress: number, cellPx: number): { x: number; y: number } {
+function rotatePt(pt: { x: number; y: number }, boardPx: number, turns: number): { x: number; y: number } {
+  const t = ((turns % 4) + 4) % 4;
+  if (t === 1) return { x: boardPx - pt.y, y: pt.x };
+  if (t === 2) return { x: boardPx - pt.x, y: boardPx - pt.y };
+  if (t === 3) return { x: pt.y, y: boardPx - pt.x };
+  return pt;
+}
+
+function getCellCenter(
+  seat: number,
+  tokenId: number,
+  progress: number,
+  cellPx: number,
+  boardTurns = 0,
+): { x: number; y: number } {
+  let pt: { x: number; y: number };
   if (progress <= -1) {
     const nests = YARD_NESTS[seat] ?? YARD_NESTS[3];
     const [r, c] = nests[tokenId % nests.length];
-    return { x: c * cellPx, y: r * cellPx };
+    pt = { x: c * cellPx, y: r * cellPx };
+  } else {
+    const [r, c] = tokenToGridCoord(seat, tokenId, progress);
+    pt = { x: (c + 0.5) * cellPx, y: (r + 0.5) * cellPx };
   }
-  const [r, c] = tokenToGridCoord(seat, tokenId, progress);
-  return { x: (c + 0.5) * cellPx, y: (r + 0.5) * cellPx };
+  return rotatePt(pt, 15 * cellPx, boardTurns);
 }
 
 function buildStepPath(from: number, to: number): number[] {
@@ -428,7 +764,10 @@ function buildReversePath(fromProgress: number): number[] {
 }
 
 export function OfflineMatchScreen() {
-  const { offlineConfig, setScreen, recordMatchStats } = useApp();
+  const { offlineConfig, setOfflineConfig, setScreen, goBack, recordMatchStats, stats, profile, user, localDiamonds, balances } = useApp();
+  const onlineMeta = offlineConfig.onlineMeta;
+  const [buddyTipOpen, setBuddyTipOpen] = useState(true);
+  const myCoinsDisplay = balances?.total ?? localDb.wallet.get().coins;
   const { lang, settings } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
@@ -440,14 +779,15 @@ export function OfflineMatchScreen() {
         comFull: 'कॉम्प्युटर',
         comShort: 'कॉम',
         pPrefix: 'प्लेयर',
-        paused: 'गेम थांबला आहे',
-        resume: 'पुढे खेळा',
-        restart: 'पुन्हा सुरू करा',
-        home: 'होम',
+        exit: 'बाहेर पडा',
         winner: 'विजेता!',
         congrats: 'अभिनंदन!',
         championSub: 'मॅच जिंकली',
         playAgain: 'पुन्हा खेळा',
+        lostLbl: 'पराभूत',
+        winHeader: 'WIN',
+        loseHeader: 'LOSE',
+        wonBadge: 'विजेता',
         tripleSix: 'सलग तीन ६! टर्न रद्द',
         noMoves: 'चाल उपलब्ध नाही',
         bonusTurn: 'पुन्हा रोल करा!',
@@ -461,14 +801,15 @@ export function OfflineMatchScreen() {
         comFull: 'कंप्यूटर',
         comShort: 'कंप्यूटर',
         pPrefix: 'खिलाड़ी',
-        paused: 'गेम रुका है',
-        resume: 'जारी रखें',
-        restart: 'फिर से शुरू करें',
-        home: 'होम',
+        exit: 'बाहर निकलें',
         winner: 'विजेता!',
         congrats: 'बधाई हो!',
         championSub: 'मैच जीते',
         playAgain: 'फिर खेलें',
+        lostLbl: 'हार',
+        winHeader: 'WIN',
+        loseHeader: 'LOSE',
+        wonBadge: 'विजेता',
         tripleSix: 'लगातार तीन 6! टर्न रद्द',
         noMoves: 'कोई चाल नहीं',
         bonusTurn: 'फिर से रोल करें!',
@@ -481,14 +822,15 @@ export function OfflineMatchScreen() {
       comFull: 'Computer',
       comShort: 'Com',
       pPrefix: 'Player',
-      paused: 'GAME PAUSED',
-      resume: 'RESUME',
-      restart: 'RESTART',
-      home: 'HOME',
+      exit: 'EXIT',
       winner: 'VICTORY!',
-      congrats: 'CONGRATULATIONS!',
+      congrats: 'Congratulations!',
       championSub: 'MATCH CHAMPION',
       playAgain: 'PLAY AGAIN',
+      lostLbl: 'Lost',
+      winHeader: 'WIN',
+      loseHeader: 'LOSE',
+      wonBadge: 'WIN',
       tripleSix: 'Three 6s! Turn skipped',
       noMoves: 'No valid moves',
       bonusTurn: 'Bonus roll!',
@@ -498,25 +840,57 @@ export function OfflineMatchScreen() {
   }, [lang]);
 
   const humanSeat = COLOR_TO_SEAT[offlineConfig.playerColor] ?? 3;
+  const boardTurns = (3 - humanSeat + 4) % 4; // Always rotates Player 1 / chosen color into lower-left home!
   const oppSeat = OPPOSITE_SEAT[humanSeat] ?? 1;
   const isPassPlay = offlineConfig.playType === 'pass_and_play';
 
+  const isTeamUp = isPassPlay && offlineConfig.pnpGameMode === 'team_up';
+
   const buildInitialMatch = useCallback((): LocalMatchState => {
     const seats =
-      offlineConfig.playerCount === 2
-        ? [
-            { seat: humanSeat, name: labels.you, isBot: false },
-            { seat: oppSeat, name: isPassPlay ? `${labels.pPrefix} 2` : labels.comFull, isBot: !isPassPlay },
-          ]
-        : [humanSeat, (humanSeat + 1) % 4, (humanSeat + 2) % 4, (humanSeat + 3) % 4].map((s, idx) => ({
-            seat: s,
-            name: idx === 0 ? labels.you : isPassPlay ? `${labels.pPrefix} ${idx + 1}` : `Bot ${idx}`,
-            isBot: !isPassPlay && idx !== 0,
-          }));
-    const match = createLocalMatch('classic', seats, 0, 0);
-    match.currentSeat = humanSeat;
+      isPassPlay && offlineConfig.customSeats && offlineConfig.customSeats.length >= 2
+        ? offlineConfig.customSeats.map((cs, idx) => ({
+            seat: cs.color === 'orange' || cs.color === 'purple' ? 3 : COLOR_TO_SEAT[cs.color] ?? 3,
+            name: cs.name,
+            isBot: cs.isBot,
+            // Team Up: Player 1 & 3 -> Team 1, Player 2 & 4 -> Team 2
+            team: isTeamUp ? ((idx % 2 === 0 ? 1 : 2) as 1 | 2) : undefined,
+          }))
+        : offlineConfig.playerCount === 2
+          ? [
+              { seat: humanSeat, name: labels.you, isBot: false },
+              { seat: oppSeat, name: isPassPlay ? `${labels.pPrefix} 2` : labels.comFull, isBot: !isPassPlay },
+            ]
+          : [humanSeat, (humanSeat + 1) % 4, (humanSeat + 2) % 4, (humanSeat + 3) % 4].map((s, idx) => ({
+              seat: s,
+              name: idx === 0 ? labels.you : isPassPlay ? `${labels.pPrefix} ${idx + 1}` : `Bot ${idx}`,
+              isBot: !isPassPlay && idx !== 0,
+              team: isTeamUp ? ((idx % 2 === 0 ? 1 : 2) as 1 | 2) : undefined,
+            }));
+    const ruleMode = isPassPlay && offlineConfig.pnpGameMode === 'quick' ? 'quick' : 'classic';
+    const match = createLocalMatch(ruleMode, seats, 0, 0, { teamUp: isTeamUp });
+    if (isPassPlay && offlineConfig.oneTokenOut) {
+      match.players.forEach(p => {
+        if (p.tokens.length > 0) {
+          p.tokens[0] = 0;
+        }
+      });
+    }
+    match.currentSeat = seats[0]?.seat ?? humanSeat;
     return match;
-  }, [offlineConfig.playerCount, humanSeat, oppSeat, isPassPlay, labels.you, labels.comFull, labels.pPrefix]);
+  }, [
+    offlineConfig.playerCount,
+    offlineConfig.customSeats,
+    offlineConfig.pnpGameMode,
+    offlineConfig.oneTokenOut,
+    humanSeat,
+    oppSeat,
+    isPassPlay,
+    isTeamUp,
+    labels.you,
+    labels.comFull,
+    labels.pPrefix,
+  ]);
 
   const [match, setMatch] = useState<LocalMatchState>(() => buildInitialMatch());
   const [diceDisplay, setDiceDisplay] = useState<number>(6);
@@ -530,12 +904,9 @@ export function OfflineMatchScreen() {
   const [homeBurst, setHomeBurst] = useState<HomeBurstState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [captureFlash, setCaptureFlash] = useState<{ x: number; y: number } | null>(null);
-  const [showWinCard, setShowWinCard] = useState(false);
-  const celebScale = useRef(new Animated.Value(0.6)).current;
-  const celebOp = useRef(new Animated.Value(0)).current;
-  const winCardScale = useRef(new Animated.Value(0.8)).current;
+  const winCardSlide = useRef(new Animated.Value(70)).current;
   const winCardOp = useRef(new Animated.Value(0)).current;
+  const burstRef = useRef<CaptureBurstHandle | null>(null);
 
   const matchRef = useRef<LocalMatchState>(match);
   matchRef.current = match;
@@ -553,8 +924,6 @@ export function OfflineMatchScreen() {
   const dieScale = useRef(new Animated.Value(1)).current;
   const dieShadowScale = useRef(new Animated.Value(1)).current;
   const dieShadowOp = useRef(new Animated.Value(0.24)).current;
-  const flashScale = useRef(new Animated.Value(0)).current;
-  const flashOp = useRef(new Animated.Value(0)).current;
   const clearHomeBurst = useCallback(() => setHomeBurst(null), []);
 
   const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
@@ -596,18 +965,25 @@ export function OfflineMatchScreen() {
     };
   }, [idlePulse, pinBob]);
 
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = menuOpen;
+
   useEffect(() => {
     mountedRef.current = true;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setMenuOpen(o => !o);
-      return true;
+      if (menuOpenRef.current) {
+        setMenuOpen(false);
+        return true;
+      }
+      clearAsync();
+      return goBack();
     });
     return () => {
       mountedRef.current = false;
       sub.remove();
       clearAsync();
     };
-  }, [clearAsync]);
+  }, [clearAsync, goBack]);
 
   // Responsive board & seamless dock console sizing (BIGGER crisp 3D die filling the tray!)
   const usableH = screenH - insets.top - insets.bottom;
@@ -641,10 +1017,9 @@ export function OfflineMatchScreen() {
     [landProgress, landRanges],
   );
 
-  // Record finished match stats once & run 3.4s full-screen firework celebration before Victory card!
+  // Record finished match stats once & slide up bottom Royal Scroll Card beneath top fireworks!
   useEffect(() => {
     if (match.phase !== 'finished') {
-      setShowWinCard(false);
       return;
     }
     if (!statsRecordedRef.current) {
@@ -662,30 +1037,30 @@ export function OfflineMatchScreen() {
       });
     }
 
-    setShowWinCard(false);
-    celebScale.setValue(0.55);
-    celebOp.setValue(0);
-    winCardScale.setValue(0.82);
+    winCardSlide.setValue(72);
     winCardOp.setValue(0);
-
-    Animated.parallel([
-      Animated.spring(celebScale, { toValue: 1, tension: 110, friction: 8, useNativeDriver: true }),
-      Animated.timing(celebOp, { toValue: 1, duration: 420, useNativeDriver: true }),
-    ]).start();
-
-    const revealTimer = setTimeout(() => {
+    const t = setTimeout(() => {
       if (!mountedRef.current) {
         return;
       }
-      setShowWinCard(true);
       Animated.parallel([
-        Animated.spring(winCardScale, { toValue: 1, tension: 120, friction: 9, useNativeDriver: true }),
-        Animated.timing(winCardOp, { toValue: 1, duration: 360, useNativeDriver: true }),
+        Animated.spring(winCardSlide, {
+          toValue: 0,
+          tension: 95,
+          friction: 10,
+          useNativeDriver: true,
+        }),
+        Animated.timing(winCardOp, {
+          toValue: 1,
+          duration: 360,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
       ]).start();
-    }, 3400);
+    }, 550);
 
-    return () => clearTimeout(revealTimer);
-  }, [match.phase, match, humanSeat, isPassPlay, recordMatchStats, celebScale, celebOp, winCardScale, winCardOp]);
+    return () => clearTimeout(t);
+  }, [match.phase, match, humanSeat, isPassPlay, recordMatchStats, winCardSlide, winCardOp]);
 
   const executeMove = useCallback(
     (tokenId: number) => {
@@ -707,8 +1082,8 @@ export function OfflineMatchScreen() {
       const steps = buildStepPath(from, to);
 
       // Build ONE continuous native-thread parabolic sin-sampled spline (0 JS bridge stalls, zero apex snap!)
-      const startPt = getCellCenter(seat, tokenId, from, cellPx);
-      const pts = [startPt, ...steps.map(prog => getCellCenter(seat, tokenId, prog, cellPx))];
+      const startPt = getCellCenter(seat, tokenId, from, cellPx, boardTurns);
+      const pts = [startPt, ...steps.map(prog => getCellCenter(seat, tokenId, prog, cellPx, boardTurns))];
       const stepCount = steps.length;
       const jumpPeak = Math.max(9, cellPx * 0.44);
 
@@ -772,28 +1147,18 @@ export function OfflineMatchScreen() {
             killedRef.current += res.captured.filter(c => c.seat === humanSeat).length;
           }
 
-          // 1. Show hit shockwave, buzz, and leave attacker seated on the capture square
-          const hitPt = getCellCenter(seat, tokenId, res.toProgress, cellPx);
-          setCaptureFlash(hitPt);
-          flashScale.setValue(0.32);
-          flashOp.setValue(1);
-          Animated.parallel([
-            Animated.timing(flashScale, { toValue: 2.5, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-            Animated.timing(flashOp, { toValue: 0, duration: 420, useNativeDriver: true }),
-          ]).start(() => {
-            if (mountedRef.current) {
-              setCaptureFlash(null);
-            }
-          });
+          // 1. Trigger silky zero-lag GPU light burst, buzz, and leave attacker seated on the capture square
+          const hitPt = getCellCenter(seat, tokenId, res.toProgress, cellPx, boardTurns);
+          burstRef.current?.trigger(hitPt.x, hitPt.y);
           flashToast(labels.captured, 1250);
           safeVibrate(58, settings.vibration_enabled);
 
           // 2. Build ONE continuous distance-proportional native-thread spline per captured pin!
           //    (ZERO JS bridge round-trips across all 50+ squares -> buttery 120 FPS reverse!)
           const revAnimSpecs = res.captured.map(cap => {
-            const p0 = getCellCenter(cap.seat, cap.tokenId, cap.fromProgress, cellPx);
+            const p0 = getCellCenter(cap.seat, cap.tokenId, cap.fromProgress, cellPx, boardTurns);
             const revSteps = buildReversePath(cap.fromProgress);
-            const rPts = [p0, ...revSteps.map(prog => getCellCenter(cap.seat, cap.tokenId, prog, cellPx))];
+            const rPts = [p0, ...revSteps.map(prog => getCellCenter(cap.seat, cap.tokenId, prog, cellPx, boardTurns))];
             const distIn: number[] = [0];
             const rx: number[] = [rPts[0].x];
             const ry: number[] = [rPts[0].y];
@@ -809,7 +1174,7 @@ export function OfflineMatchScreen() {
 
             const revT = new Animated.Value(0);
             const liftPeak = Math.max(6, cellPx * 0.26);
-            const duration = Math.max(540, Math.min(980, Math.round((totalDist / cellPx) * 30)));
+            const duration = Math.max(1150, Math.min(2200, Math.round((totalDist / cellPx) * 68)));
             const revLiftIn: number[] = [];
             const revLiftOut: number[] = [];
             for (let k = 0; k <= 6; k++) {
@@ -863,7 +1228,7 @@ export function OfflineMatchScreen() {
         }
 
         if (res.reachedHome) {
-          const hitPt = getCellCenter(seat, tokenId, res.toProgress, cellPx);
+          const hitPt = getCellCenter(seat, tokenId, res.toProgress, cellPx, boardTurns);
           setHomeBurst({
             key: `hb_${seat}_${tokenId}_${Date.now()}`,
             x: hitPt.x,
@@ -888,9 +1253,8 @@ export function OfflineMatchScreen() {
       moving,
       rolling,
       cellPx,
+      boardTurns,
       humanSeat,
-      flashScale,
-      flashOp,
       flashToast,
       labels.captured,
       labels.homeGoal,
@@ -1076,7 +1440,7 @@ export function OfflineMatchScreen() {
     setHopInfo(null);
     setReversingList([]);
     setHomeBurst(null);
-    setShowWinCard(false);
+    burstRef.current?.reset();
     setMenuOpen(false);
   };
 
@@ -1094,7 +1458,7 @@ export function OfflineMatchScreen() {
         if (reversingKeys.has(`${p.seat}_${tokId}`)) {
           return;
         }
-        const pt = getCellCenter(p.seat, tokId, prog, cellPx);
+        const pt = getCellCenter(p.seat, tokId, prog, cellPx, boardTurns);
         const key = prog <= -1 ? `base_${p.seat}_${tokId}` : `${Math.round(pt.x)}_${Math.round(pt.y)}`;
         const arr = groups.get(key) ?? [];
         arr.push({ seat: p.seat, tokenId: tokId, progress: prog, x: pt.x, y: pt.y });
@@ -1102,7 +1466,7 @@ export function OfflineMatchScreen() {
       });
     });
     return Array.from(groups.values());
-  }, [match.players, hopInfo, reversingKeys, cellPx]);
+  }, [match.players, hopInfo, reversingKeys, cellPx, boardTurns]);
 
   const activeSeat = match.currentSeat;
   const activeMeta = SEAT_META[activeSeat] ?? SEAT_META[3];
@@ -1128,22 +1492,189 @@ export function OfflineMatchScreen() {
         ? rightPlayer.name
         : labels.comShort;
 
-  const bgSource = offlineConfig.themeId === 'nature' ? THEME_NATURE_BG : HOME_BG;
-  const bgTint =
-    offlineConfig.themeId === 'royal'
+  const isNature = offlineConfig.themeId === 'nature';
+  const useCornerDocks = !onlineMeta && (isPassPlay || match.players.length > 2);
+  const onlineHudH = onlineMeta ? 136 : 0;
+  const menuBottom = onlineMeta
+    ? dockPadBottom + onlineHudH + 8
+    : useCornerDocks
+      ? Math.max(insets.bottom, 12) + 8
+      : dockPadBottom + dockH + 10;
+  const miniDieWin = 44;
+  const miniScaleRatio = miniDieWin / Math.max(1, dieSheetWin);
+
+  const renderCornerDock = (rSeat: number, pawnOnLeft: boolean) => {
+    const seat = (rSeat - boardTurns + 4) % 4;
+    const p = match.players.find(pl => pl.seat === seat);
+    if (!p) {
+      return <View key={`cd-empty-${rSeat}`} style={styles.cornerSpacer} />;
+    }
+    const pMeta = SEAT_META[seat] ?? SEAT_META[3];
+    const isTurn = seat === activeSeat;
+    const canTapRoll = isTurn && canHumanRoll;
+    return (
+      <View
+        key={`cd-${seat}`}
+        style={[
+          styles.cornerDockOuter,
+          !isTurn && styles.cornerDockIdle,
+        ]}>
+        <View
+          style={[
+            styles.cornerDockBar,
+            isNature && styles.cornerDockBarNature,
+            isTurn && styles.cornerDockBarActive,
+          ]}>
+          {pawnOnLeft ? (
+            <View style={styles.cornerPawnSlot}>
+              <Image source={getSeatPawnImage(seat)} resizeMode="contain" fadeDuration={0} style={styles.cornerPawnImg} />
+            </View>
+          ) : null}
+
+          <Pressable
+            disabled={!canTapRoll}
+            onPress={executeRoll}
+            hitSlop={10}
+            style={[
+              styles.cornerTray,
+              isNature && styles.cornerTrayNature,
+              canTapRoll && styles.cornerTrayReady,
+            ]}>
+            {isTurn ? (
+              <View style={{ width: miniDieWin, height: miniDieWin, alignItems: 'center', justifyContent: 'center', overflow: 'visible' }}>
+                <View style={{ transform: [{ scale: miniScaleRatio }] }}>
+                  <Animated.View
+                    style={{
+                      width: dieSheetWin,
+                      height: dieSheetWin,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'visible',
+                      transform: [
+                        { translateY: dieLift },
+                        { scale: rollPhase !== 'idle' ? dieScale : canTapRoll ? readyDieScale : 1 },
+                      ],
+                    }}>
+                    {rollPhase === 'tumble' ? (
+                      <View style={{ width: dieSheetWin, height: dieSheetWin, overflow: 'hidden' }}>
+                        <Animated.Image
+                          source={DIE_SHEETS[activeMeta.key]}
+                          fadeDuration={0}
+                          style={{
+                            width: dieSheetWin * ROLL_COLS,
+                            height: dieSheetWin * ROLL_COLS,
+                            transform: [{ translateX: sheetX }, { translateY: sheetY }],
+                          }}
+                        />
+                      </View>
+                    ) : rollPhase === 'land' ? (
+                      <View style={{ width: dieRestSize, height: dieRestSize, overflow: 'hidden' }}>
+                        <Animated.Image
+                          source={DIE_LAND[activeMeta.key][Math.max(0, Math.min(5, landValue - 1))]}
+                          fadeDuration={0}
+                          style={{
+                            width: dieRestSize * LAND_FRAMES,
+                            height: dieRestSize,
+                            transform: [{ translateX: landX }],
+                          }}
+                        />
+                      </View>
+                    ) : (
+                      <Image
+                        source={DIE_REST[activeMeta.key][Math.max(0, Math.min(5, shownDiceVal - 1))]}
+                        resizeMode="contain"
+                        fadeDuration={0}
+                        style={{ width: dieRestSize, height: dieRestSize }}
+                      />
+                    )}
+                  </Animated.View>
+                </View>
+              </View>
+            ) : (
+              <Image
+                source={DIE_REST[pMeta.key][0]}
+                resizeMode="contain"
+                fadeDuration={0}
+                style={{ width: miniDieWin - 4, height: miniDieWin - 4, opacity: 0.42 }}
+              />
+            )}
+          </Pressable>
+
+          {!pawnOnLeft ? (
+            <View style={styles.cornerPawnSlot}>
+              <Image source={getSeatPawnImage(seat)} resizeMode="contain" fadeDuration={0} style={styles.cornerPawnImg} />
+            </View>
+          ) : null}
+        </View>
+
+        {canTapRoll ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.cornerArrow,
+              pawnOnLeft ? { right: -26 } : { left: -26 },
+            ]}>
+            <Text style={styles.cornerArrowTxt}>{pawnOnLeft ? '◀' : '▶'}</Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
+  const bgSource = isNature ? BG_NATURE_GRASS : HOME_BG;
+  const bgTint = isNature
+    ? 'rgba(0, 16, 4, 0.06)'
+    : offlineConfig.themeId === 'royal'
       ? 'rgba(52, 14, 86, 0.48)'
       : offlineConfig.themeId === 'emerald'
         ? 'rgba(6, 56, 38, 0.48)'
-        : offlineConfig.themeId === 'nature'
-          ? 'rgba(6, 26, 16, 0.44)'
-          : 'rgba(4, 18, 48, 0.22)';
+        : 'rgba(4, 18, 48, 0.22)';
+  const bugSize = Math.round(cellPx * 0.94);
+  const specialSize = Math.round(cellPx * 1.38);
+  const getSeatTokenStyle = (seat: number): 'classic' | 'hammer' | 'ninja' | 'mascot' =>
+    isPassPlay || seat === humanSeat ? offlineConfig.tokenStyle : 'classic';
+  const getSeatPawnImage = (seat: number): number => {
+    const m = SEAT_META[seat] ?? SEAT_META[3];
+    const st = getSeatTokenStyle(seat);
+    if (st === 'hammer') {
+      return m.hammer;
+    }
+    if (st === 'ninja') {
+      return m.ninja;
+    }
+    if (st === 'mascot') {
+      return m.mascot;
+    }
+    return isNature ? m.bug : m.pin;
+  };
 
   const shownDiceVal =
     match.phase === 'awaiting_move' && match.pendingDice > 0 ? match.pendingDice : diceDisplay;
 
   const rankings = match.phase === 'finished' ? getLocalRankings(match) : [];
   const winnerSeat = rankings[0]?.seat ?? humanSeat;
-  const winnerMeta = SEAT_META[winnerSeat] ?? SEAT_META[3];
+  const isFinished = match.phase === 'finished';
+
+  // Exact center of the rotated 6x6 winner yard for stamping the #1 golden crown on the board!
+  const winnerRSeat = (winnerSeat + boardTurns) % 4;
+  const winnerYardPos =
+    winnerRSeat === 0
+      ? { left: 0, top: 0 }
+      : winnerRSeat === 1
+        ? { left: 9 * cellPx, top: 0 }
+        : winnerRSeat === 2
+          ? { left: 9 * cellPx, top: 9 * cellPx }
+          : { left: 0, top: 9 * cellPx };
+
+  const handleShareWin = useCallback(() => {
+    const winName = rankings[0]?.name ?? labels.you;
+    Share.share({
+      message: `${winName} won a match in LUDO सम्राट! ${labels.winHeader}: ${stats.games_won} | ${labels.loseHeader}: ${stats.games_lost}`,
+    }).catch(() => {});
+  }, [rankings, labels.you, labels.winHeader, labels.loseHeader, stats.games_won, stats.games_lost]);
+
+  const scrollW = Math.min(screenW - 14, 384);
+  const scrollH = Math.round(scrollW * (180 / 1080));
 
   return (
     <View style={styles.root}>
@@ -1151,46 +1682,68 @@ export function OfflineMatchScreen() {
       <Image pointerEvents="none" source={bgSource} resizeMode="cover" style={styles.fullBg} />
       <View pointerEvents="none" style={[styles.fullBg, { backgroundColor: bgTint }]} />
 
-      {/* Center 2x Anti-Aliased Classic 15x15 Board */}
-      <View style={[styles.boardArea, { paddingTop: Math.max(insets.top, 8) }]}>
-        <View style={[styles.boardWrap, { width: boardPx, height: boardPx }]}>
-          <Image source={BOARD_PRO_CLASSIC} resizeMode="contain" style={styles.boardImg} />
+      {/* Board Area (shifts smoothly up to TOP side when match finishes so fireworks & board crown shine!) */}
+      <View
+        style={[
+          styles.boardArea,
+          isFinished
+            ? { justifyContent: 'flex-start', paddingTop: Math.max(insets.top, 8) + 4 }
+            : { paddingTop: Math.max(insets.top, 8), paddingBottom: useCornerDocks ? Math.max(insets.bottom, 10) : 0, gap: useCornerDocks ? 10 : 0 },
+        ]}>
+        {/* Top 2 Per-Home Dice Docks (for Pass N Play & 3P/4P matches) */}
+        {useCornerDocks && !isFinished ? (
+          <View style={[styles.cornerDockRow, { width: boardPx }]}>
+            {renderCornerDock(0, true)}
+            {renderCornerDock(1, false)}
+          </View>
+        ) : null}
 
-          {/* Clean White Yard Player Names */}
-          {[
-            { seat: 0, left: 0, top: cellPx * 0.12, width: 6 * cellPx },
-            { seat: 1, left: 9 * cellPx, top: cellPx * 0.12, width: 6 * cellPx },
-            { seat: 3, left: 0, top: 14.22 * cellPx, width: 6 * cellPx },
-            { seat: 2, left: 9 * cellPx, top: 14.22 * cellPx, width: 6 * cellPx },
-          ].map(({ seat, left, top, width }) => {
-            const p = match.players.find(pl => pl.seat === seat);
-            if (!p) {
-              return null;
-            }
+        <View style={[styles.boardWrap, { width: boardPx, height: boardPx }]}>
+          <Image
+            source={isNature ? BOARD_NATURE : BOARD_PRO_CLASSIC}
+            resizeMode="contain"
+            fadeDuration={0}
+            style={[styles.boardImg, boardTurns > 0 ? { transform: [{ rotate: `${boardTurns * 90}deg` }] } : undefined]}
+          />
+
+          {/* #1 Golden Crown Stamp inside Winning Player's Home Yard */}
+          {isFinished ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.yardCrownOverlay,
+                {
+                  left: winnerYardPos.left,
+                  top: winnerYardPos.top,
+                  width: 6 * cellPx,
+                  height: 6 * cellPx,
+                },
+              ]}>
+              <Image
+                source={VICTORY_CROWN}
+                resizeMode="contain"
+                style={{ width: 4.5 * cellPx, height: 3.2 * cellPx }}
+              />
+              <Text style={styles.yardCrownNum}>1</Text>
+            </View>
+          ) : null}
+
+          {/* Clean White Yard Player Names aligned to rotated yards */}
+          {match.players.map(p => {
+            const rSeat = (p.seat + boardTurns) % 4;
+            const left = rSeat === 0 || rSeat === 3 ? 0 : 9 * cellPx;
+            const top = rSeat === 0 || rSeat === 1 ? cellPx * 0.12 : 14.22 * cellPx;
             return (
-              <View key={`yl-${seat}`} pointerEvents="none" style={[styles.yardLabelWrap, { left, top, width }]}>
+              <View key={`yl-${p.seat}`} pointerEvents="none" style={[styles.yardLabelWrap, { left, top, width: 6 * cellPx }]}>
                 <Text numberOfLines={1} style={styles.yardLabelTxt}>
-                  {p.name}
+                  {p.team ? `${p.name} · T${p.team}` : p.name}
                 </Text>
               </View>
             );
           })}
 
-          {/* Capture / Home Shockwave */}
-          {captureFlash ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.captureRing,
-                {
-                  left: captureFlash.x - 18,
-                  top: captureFlash.y - 18,
-                  opacity: flashOp,
-                  transform: [{ scale: flashScale }],
-                },
-              ]}
-            />
-          ) : null}
+          {/* Reusable 3-slot zero-lag GPU light burst pool for captures */}
+          <CaptureBurstPool ref={burstRef} cellPx={cellPx} />
 
           {/* Razor-Sharp Pin Stack: Dashed Rotating Ring (when movable) + Universal Maroon Stand Ring + Glossy Pin */}
           {groupedTokens.map(group => {
@@ -1207,9 +1760,99 @@ export function OfflineMatchScreen() {
               const isTappable = isActiveTurnLegal && !tokPlayer?.is_bot;
 
               const fanSpread = count > 1 ? (gIdx - (count - 1) / 2) * (cellPx * 0.28) : 0;
-              const drawSize = count > 1 ? pinSize * 0.88 : pinSize;
               const footX = tok.x + fanSpread;
               const footY = tok.y;
+              const seatStyle = getSeatTokenStyle(tok.seat);
+
+              // Bespoke Special Pawns (Hammer / Wind Ninja / Cool Mascot) — ONLY on human's seat!
+              if (seatStyle !== 'classic') {
+                const drawSp = count > 1 ? specialSize * 0.88 : specialSize;
+                const isWindPawn = seatStyle === 'ninja' || seatStyle === 'mascot';
+                return (
+                  <React.Fragment key={`p-${tok.seat}-${tok.tokenId}`}>
+                    {isActiveTurnLegal ? (
+                      isWindPawn ? (
+                        <WindSwirlRing
+                          size={cellPx * 1.44}
+                          footX={footX}
+                          footY={footY}
+                          colorKey={meta.key}
+                        />
+                      ) : (
+                        <HammerThunderRing
+                          size={cellPx * 1.38}
+                          footX={footX}
+                          footY={footY}
+                          colorKey={meta.key}
+                        />
+                      )
+                    ) : null}
+                    <Pressable
+                      disabled={!isTappable}
+                      onPress={() => executeMove(tok.tokenId)}
+                      hitSlop={isTappable ? 12 : 0}
+                      style={[
+                        styles.pinPress,
+                        {
+                          left: footX - drawSp / 2,
+                          top: footY - drawSp * 0.74,
+                          width: drawSp,
+                          height: drawSp,
+                          overflow: 'visible',
+                          zIndex: isActiveTurnLegal ? 45 + Math.round(footY) : 20 + Math.round(footY) + gIdx,
+                        },
+                      ]}>
+                      <SpecialPawnArt
+                        source={getSeatPawnImage(tok.seat)}
+                        size={drawSp}
+                        kind={seatStyle}
+                        active={isActiveTurnLegal}
+                      />
+                    </Pressable>
+                  </React.Fragment>
+                );
+              }
+
+              if (isNature) {
+                const drawBug = count > 1 ? bugSize * 0.84 : bugSize;
+                return (
+                  <React.Fragment key={`p-${tok.seat}-${tok.tokenId}`}>
+                    {/* Soft natural oval ground shadow under bug pawn */}
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        width: drawBug * 0.72,
+                        height: drawBug * 0.28,
+                        borderRadius: 999,
+                        backgroundColor: 'rgba(28, 18, 6, 0.34)',
+                        left: footX - (drawBug * 0.72) / 2,
+                        top: footY + drawBug * 0.26,
+                        zIndex: 12,
+                      }}
+                    />
+                    <Pressable
+                      disabled={!isTappable}
+                      onPress={() => executeMove(tok.tokenId)}
+                      hitSlop={isTappable ? 12 : 0}
+                      style={[
+                        styles.pinPress,
+                        {
+                          left: footX - drawBug / 2,
+                          top: footY - drawBug * 0.50,
+                          width: drawBug,
+                          height: drawBug,
+                          overflow: 'visible',
+                          zIndex: isActiveTurnLegal ? 45 + Math.round(footY) : 20 + Math.round(footY) + gIdx,
+                        },
+                      ]}>
+                      <FlyingBug source={meta.bug} size={drawBug} flying={isActiveTurnLegal} />
+                    </Pressable>
+                  </React.Fragment>
+                );
+              }
+
+              const drawSize = count > 1 ? pinSize * 0.88 : pinSize;
               const standSize = cellPx * 0.86;
               const selSize = cellPx * 1.00;
 
@@ -1262,8 +1905,112 @@ export function OfflineMatchScreen() {
             });
           })}
 
-          {/* Single-Spline Smooth Native-Thread Hopping Pin + Ground Shadow + Stand Ring */}
+          {/* Single-Spline Smooth Native-Thread Hopping Pin / Special Pawn / Flying Bug */}
           {hopInfo ? (
+            (() => {
+              const hopStyle = getSeatTokenStyle(hopInfo.seat);
+              if (hopStyle !== 'classic') {
+                const isWind = hopStyle === 'ninja' || hopStyle === 'mascot';
+                return (
+                  <>
+                    <Animated.View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: cellPx * 1.24,
+                        height: cellPx * 1.24,
+                        marginLeft: -(cellPx * 0.62),
+                        marginTop: -(cellPx * 0.62),
+                        zIndex: 66,
+                        transform: [
+                          { translateX: hopInfo.x },
+                          { translateY: hopInfo.y },
+                          { scale: hopInfo.shadowScale },
+                        ],
+                      }}>
+                      <Image
+                        source={
+                          isWind
+                            ? WIND_SWIRL_RINGS[SEAT_META[hopInfo.seat].key]
+                            : HAMMER_THUNDER_RINGS[SEAT_META[hopInfo.seat].key]
+                        }
+                        resizeMode="contain"
+                        fadeDuration={0}
+                        style={{ width: cellPx * 1.24, height: cellPx * 1.24, opacity: 0.85 }}
+                      />
+                    </Animated.View>
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.hopPin,
+                        {
+                          width: specialSize,
+                          height: specialSize,
+                          marginLeft: -specialSize / 2,
+                          marginTop: -specialSize * 0.74,
+                          overflow: 'visible',
+                          transform: [
+                            { translateX: hopInfo.x },
+                            { translateY: Animated.add(hopInfo.y, hopInfo.lift) },
+                            { scale: hopInfo.scale },
+                          ],
+                        },
+                      ]}>
+                      <SpecialPawnArt
+                        source={getSeatPawnImage(hopInfo.seat)}
+                        size={specialSize}
+                        kind={hopStyle}
+                        active
+                      />
+                    </Animated.View>
+                  </>
+                );
+              }
+              return isNature ? (
+              <>
+                <Animated.View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: bugSize * 0.72,
+                    height: bugSize * 0.28,
+                    marginLeft: -(bugSize * 0.36),
+                    marginTop: bugSize * 0.26,
+                    borderRadius: 999,
+                    backgroundColor: 'rgba(28, 18, 6, 0.38)',
+                    zIndex: 66,
+                    transform: [
+                      { translateX: hopInfo.x },
+                      { translateY: hopInfo.y },
+                      { scale: hopInfo.shadowScale },
+                    ],
+                  }}
+                />
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.hopPin,
+                    {
+                      width: bugSize,
+                      height: bugSize,
+                      marginLeft: -bugSize / 2,
+                      marginTop: -bugSize * 0.50,
+                      overflow: 'visible',
+                      transform: [
+                        { translateX: hopInfo.x },
+                        { translateY: Animated.add(hopInfo.y, hopInfo.lift) },
+                        { scale: hopInfo.scale },
+                      ],
+                    },
+                  ]}>
+                  <FlyingBug source={SEAT_META[hopInfo.seat].bug} size={bugSize} flying />
+                </Animated.View>
+              </>
+            ) : (
             <>
               <Animated.View
                 pointerEvents="none"
@@ -1307,55 +2054,137 @@ export function OfflineMatchScreen() {
                 <Image source={SEAT_META[hopInfo.seat].pin} resizeMode="contain" style={{ width: pinSize, height: pinSize }} />
               </Animated.View>
             </>
+            );
+            })()
           ) : null}
 
           {/* Home-Goal Sparkle Celebration Burst */}
           {homeBurst ? <HomeCelebration key={homeBurst.key} burst={homeBurst} onDone={clearHomeBurst} /> : null}
 
-          {/* Captured Opponent Pin(s) Reversing Back Smoothly Along the Entire Track to Yard! */}
-          {reversingList.map(rev => (
+          {/* Captured Opponent Pin(s) / Special Pawn(s) / Bug(s) Reversing Back Smoothly Along Track to Yard! */}
+          {reversingList.map(rev => {
+            const revStyle = getSeatTokenStyle(rev.seat);
+            return (
             <React.Fragment key={`rev-${rev.key}`}>
-              <Animated.View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                  width: cellPx * 0.80,
-                  height: cellPx * 0.80,
-                  marginLeft: -(cellPx * 0.40),
-                  marginTop: -(cellPx * 0.40),
-                  zIndex: 62,
-                  transform: [{ translateX: rev.x }, { translateY: rev.y }],
-                }}>
-                <Image
-                  source={PIN_STAND_MAROON}
-                  resizeMode="contain"
-                  style={{ width: cellPx * 0.80, height: cellPx * 0.80, opacity: 0.85 }}
-                />
-              </Animated.View>
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.hopPin,
-                  {
-                    width: pinSize,
-                    height: pinSize,
-                    marginLeft: -pinSize / 2,
-                    marginTop: -pinSize * 0.84,
-                    zIndex: 68,
-                    transform: [
-                      { translateX: rev.x },
-                      { translateY: Animated.add(rev.y, rev.lift) },
-                      { scale: 1.04 },
-                    ],
-                  },
-                ]}>
-                <Image source={SEAT_META[rev.seat].pin} resizeMode="contain" style={{ width: pinSize, height: pinSize }} />
-              </Animated.View>
+              {revStyle !== 'classic' ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.hopPin,
+                    {
+                      width: specialSize,
+                      height: specialSize,
+                      marginLeft: -specialSize / 2,
+                      marginTop: -specialSize * 0.74,
+                      overflow: 'visible',
+                      zIndex: 68,
+                      transform: [
+                        { translateX: rev.x },
+                        { translateY: Animated.add(rev.y, rev.lift) },
+                        { scale: 1.04 },
+                      ],
+                    },
+                  ]}>
+                  <SpecialPawnArt
+                    source={getSeatPawnImage(rev.seat)}
+                    size={specialSize}
+                    kind={revStyle}
+                    active
+                  />
+                </Animated.View>
+              ) : isNature ? (
+                <>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 0,
+                      width: bugSize * 0.68,
+                      height: bugSize * 0.26,
+                      marginLeft: -(bugSize * 0.34),
+                      marginTop: bugSize * 0.26,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(28, 18, 6, 0.36)',
+                      zIndex: 62,
+                      transform: [{ translateX: rev.x }, { translateY: rev.y }],
+                    }}
+                  />
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.hopPin,
+                      {
+                        width: bugSize,
+                        height: bugSize,
+                        marginLeft: -bugSize / 2,
+                        marginTop: -bugSize * 0.50,
+                        overflow: 'visible',
+                        zIndex: 68,
+                        transform: [
+                          { translateX: rev.x },
+                          { translateY: Animated.add(rev.y, rev.lift) },
+                          { scale: 1.04 },
+                        ],
+                      },
+                    ]}>
+                    <FlyingBug source={SEAT_META[rev.seat].bug} size={bugSize} flying />
+                  </Animated.View>
+                </>
+              ) : (
+                <>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 0,
+                      width: cellPx * 0.80,
+                      height: cellPx * 0.80,
+                      marginLeft: -(cellPx * 0.40),
+                      marginTop: -(cellPx * 0.40),
+                      zIndex: 62,
+                      transform: [{ translateX: rev.x }, { translateY: rev.y }],
+                    }}>
+                    <Image
+                      source={PIN_STAND_MAROON}
+                      resizeMode="contain"
+                      style={{ width: cellPx * 0.80, height: cellPx * 0.80, opacity: 0.85 }}
+                    />
+                  </Animated.View>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.hopPin,
+                      {
+                        width: pinSize,
+                        height: pinSize,
+                        marginLeft: -pinSize / 2,
+                        marginTop: -pinSize * 0.84,
+                        zIndex: 68,
+                        transform: [
+                          { translateX: rev.x },
+                          { translateY: Animated.add(rev.y, rev.lift) },
+                          { scale: 1.04 },
+                        ],
+                      },
+                    ]}>
+                    <Image source={SEAT_META[rev.seat].pin} resizeMode="contain" style={{ width: pinSize, height: pinSize }} />
+                  </Animated.View>
+                </>
+              )}
             </React.Fragment>
-          ))}
+            );
+          })}
         </View>
+
+        {/* Bottom 2 Per-Home Dice Docks (for Pass N Play & 3P/4P matches) */}
+        {useCornerDocks && !isFinished ? (
+          <View style={[styles.cornerDockRow, { width: boardPx }]}>
+            {renderCornerDock(3, true)}
+            {renderCornerDock(2, false)}
+          </View>
+        ) : null}
 
         {toast ? (
           <View style={styles.toastWrap}>
@@ -1364,23 +2193,325 @@ export function OfflineMatchScreen() {
         ) : null}
       </View>
 
-      {/* Compact Gold Menu Button Above Left Wing of Dock */}
-      <Pressable
-        onPress={() => setMenuOpen(true)}
-        hitSlop={12}
-        accessibilityLabel="Game menu"
-        style={({ pressed }) => [
-          styles.menuBtn,
-          { bottom: dockPadBottom + dockH + 10 },
-          pressed && styles.pressed,
-        ]}>
-        <View style={styles.menuLine} />
-        <View style={styles.menuLine} />
-        <View style={styles.menuLine} />
-      </Pressable>
+      {/* Bottom Dock hidden while Victory Scroll Overlay is shown so card sits cleanly at bottom */}
+      {!isFinished ? (
+        <Pressable
+          onPress={() => setMenuOpen(true)}
+          hitSlop={12}
+          accessibilityLabel="Game menu"
+          style={({ pressed }) => [
+            styles.menuBtn,
+            { bottom: menuBottom },
+            pressed && styles.pressed,
+          ]}>
+          <View style={styles.menuLine} />
+          <View style={styles.menuLine} />
+          <View style={styles.menuLine} />
+        </Pressable>
+      ) : null}
 
-      {/* Seamless Single-Texture Stepped Bottom Console Dock (dock_console_pro.webp) */}
+      {/* Seamless Bottom Dock: Online Player Profile & Stats HUD (Image 4) OR Nature OR Classic */}
+      {!isFinished && !useCornerDocks ? (
       <View style={[styles.dockWrap, { paddingBottom: dockPadBottom }]}>
+        {onlineMeta ? (
+          <View style={[styles.onlineHudWrap, { width: Math.min(screenW - 8, 424) }]}>
+            {/* Dismissible Buddy Chat Tip Bubble above Opponent */}
+            {buddyTipOpen ? (
+              <View style={styles.buddyBubble}>
+                <Pressable
+                  onPress={() => setBuddyTipOpen(false)}
+                  hitSlop={8}
+                  style={styles.buddyCloseBtn}>
+                  <Text style={styles.buddyCloseTxt}>✕</Text>
+                </Pressable>
+                <Text style={styles.buddyTxt}>
+                  {lang === 'mr'
+                    ? 'बडी म्हणून जोडा आणि कस्टम चॅट सुरू करा!'
+                    : lang === 'hi'
+                    ? 'बडी जोड़ें और कस्टम चैट शुरू करें!'
+                    : 'Add as buddy & start custom chat!'}
+                </Text>
+                <View style={styles.buddyTail} />
+              </View>
+            ) : null}
+
+            {/* Floating Avatars + Globes + Chat / Gift + Center Down Arrow */}
+            <View style={styles.onlineAvatarsRow}>
+              {/* Left: Your Avatar + Chat Dots + Globe */}
+              <View style={styles.onlineAvatarLeftGroup}>
+                <View style={styles.onlineAvatarWrap}>
+                  <Pressable onPress={() => setBuddyTipOpen(true)} style={styles.chatDotsBtn}>
+                    <Text style={styles.chatDotsTxt}>•••</Text>
+                  </Pressable>
+                  <View style={[styles.onlinePortrait, !isRightTurn && styles.onlinePortraitActive]}>
+                    <Image
+                      source={ONLINE_AVATARS[onlineMeta.playerAvatarIdx % ONLINE_AVATARS.length]}
+                      resizeMode="cover"
+                      fadeDuration={0}
+                      style={styles.onlinePortraitImg}
+                    />
+                  </View>
+                </View>
+                <Image source={ICON_GLOBE} resizeMode="contain" fadeDuration={0} style={styles.onlineGlobeImg} />
+              </View>
+
+              {/* Center Downward Golden Pointer Above Dice */}
+              <View style={styles.onlineArrowWrap}>
+                <View style={styles.onlineDownArrow} />
+              </View>
+
+              {/* Right: Globe + Gift + Opponent Avatar */}
+              <View style={styles.onlineAvatarRightGroup}>
+                <Image source={ICON_GLOBE} resizeMode="contain" fadeDuration={0} style={styles.onlineGlobeImg} />
+                <View style={styles.onlineAvatarWrap}>
+                  <Pressable onPress={() => {}} style={styles.giftMiniBtn}>
+                    <Image source={GIFT_BOX_MINI} resizeMode="contain" fadeDuration={0} style={styles.giftMiniImg} />
+                  </Pressable>
+                  <View style={[styles.onlinePortrait, isRightTurn && styles.onlinePortraitActive]}>
+                    <Image
+                      source={ONLINE_AVATARS[onlineMeta.opponentAvatarIdx % ONLINE_AVATARS.length]}
+                      resizeMode="cover"
+                      fadeDuration={0}
+                      style={styles.onlinePortraitImg}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Exact Bottom Royal-Blue Gold-Trimmed Stats Bar + Centered 3D Die */}
+            <View style={styles.onlineStatsBar}>
+              {/* Left Wing: You */}
+              <View style={styles.onlineStatSideLeft}>
+                <View style={styles.onlinePinCol}>
+                  <Image source={leftMeta.pin} resizeMode="contain" fadeDuration={0} style={styles.onlinePinImg} />
+                  <View style={styles.connDotsRow}>
+                    {[0, 1, 2, 3, 4].map(d => (
+                      <View key={d} style={styles.connDotOn} />
+                    ))}
+                  </View>
+                </View>
+                <View style={styles.onlineTextCol}>
+                  <View style={styles.onlineMiniStatRow}>
+                    <Image source={TOP_DIAMOND_SPARKLE} resizeMode="contain" fadeDuration={0} style={styles.onlineMiniIcon} />
+                    <Text style={styles.onlineMiniVal}>{localDiamonds.toLocaleString()}</Text>
+                  </View>
+                  <Text numberOfLines={1} style={styles.onlineNameTxt}>
+                    {profile?.display_name ?? user?.display_name ?? labels.you}
+                  </Text>
+                  <View style={styles.onlineMiniStatRow}>
+                    <View style={styles.onlineHelpDot}>
+                      <Text style={styles.onlineHelpTxt}>?</Text>
+                    </View>
+                    <Image source={TOP_COIN_SPARKLE} resizeMode="contain" fadeDuration={0} style={styles.onlineMiniIcon} />
+                    <Text style={styles.onlineMiniVal}>{myCoinsDisplay.toLocaleString()}</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Center Recessed Rounded Cream 3D Die Tray */}
+              <Pressable
+                disabled={!canHumanRoll}
+                onPress={executeRoll}
+                hitSlop={10}
+                style={styles.onlineDieWell}>
+                <Animated.View
+                  style={{
+                    width: 48,
+                    height: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'visible',
+                    transform: [
+                      { translateY: dieLift },
+                      { scale: rollPhase !== 'idle' ? dieScale : canHumanRoll ? readyDieScale : 1 },
+                    ],
+                  }}>
+                  {rollPhase === 'tumble' ? (
+                    <View style={{ width: dieSheetWin, height: dieSheetWin, overflow: 'hidden', transform: [{ scale: 48 / Math.max(1, dieSheetWin) }] }}>
+                      <Animated.Image
+                        source={DIE_SHEETS[activeMeta.key]}
+                        fadeDuration={0}
+                        style={{
+                          width: dieSheetWin * ROLL_COLS,
+                          height: dieSheetWin * ROLL_COLS,
+                          transform: [{ translateX: sheetX }, { translateY: sheetY }],
+                        }}
+                      />
+                    </View>
+                  ) : rollPhase === 'land' ? (
+                    <View style={{ width: dieRestSize, height: dieRestSize, overflow: 'hidden', transform: [{ scale: 48 / Math.max(1, dieRestSize) }] }}>
+                      <Animated.Image
+                        source={DIE_LAND[activeMeta.key][Math.max(0, Math.min(5, landValue - 1))]}
+                        fadeDuration={0}
+                        style={{
+                          width: dieRestSize * LAND_FRAMES,
+                          height: dieRestSize,
+                          transform: [{ translateX: landX }],
+                        }}
+                      />
+                    </View>
+                  ) : (
+                    <Image
+                      source={DIE_REST[activeMeta.key][Math.max(0, Math.min(5, shownDiceVal - 1))]}
+                      resizeMode="contain"
+                      fadeDuration={0}
+                      style={{ width: 48, height: 48 }}
+                    />
+                  )}
+                </Animated.View>
+              </Pressable>
+
+              {/* Right Wing: Opponent */}
+              <View style={styles.onlineStatSideRight}>
+                <View style={[styles.onlineTextCol, { alignItems: 'flex-end' }]}>
+                  <Text numberOfLines={1} style={styles.onlineNameTxt}>
+                    {onlineMeta.opponentName}
+                  </Text>
+                  <View style={styles.onlineMiniStatRow}>
+                    <Image source={TOP_COIN_SPARKLE} resizeMode="contain" fadeDuration={0} style={styles.onlineMiniIcon} />
+                    <Text style={styles.onlineMiniVal}>{onlineMeta.opponentCoins.toLocaleString()}</Text>
+                  </View>
+                </View>
+                <View style={styles.onlinePinCol}>
+                  <Image source={rightShownMeta.pin} resizeMode="contain" fadeDuration={0} style={styles.onlinePinImg} />
+                  <View style={styles.connDotsRow}>
+                    {[0, 1, 2, 3, 4].map(d => (
+                      <View key={d} style={styles.connDotOn} />
+                    ))}
+                  </View>
+                </View>
+              </View>
+            </View>
+          </View>
+        ) : isNature ? (
+          <View style={[styles.natureDockRow, { width: Math.min(screenW - 14, 430), height: dockH + 4 }]}>
+            {/* Left Wooden Tree-Stump Pedestal + Player Bug Avatar */}
+            <Pressable
+              disabled={!canHumanRoll || isRightTurn}
+              onPress={executeRoll}
+              hitSlop={8}
+              style={[
+                styles.stumpWrap,
+                { width: Math.round(dockH * 0.94), height: Math.round(dockH * 0.94) },
+              ]}>
+              {!isRightTurn ? (
+                <Animated.View pointerEvents="none" style={[styles.stumpGlowRing, { opacity: activeDockRingOp }]} />
+              ) : null}
+              <Image source={WOOD_STUMP_DISC} resizeMode="contain" style={styles.stumpImg} />
+              <Image
+                source={getSeatPawnImage(leftPlayer.seat)}
+                resizeMode="contain"
+                style={[
+                  styles.stumpBugImg,
+                  !isRightTurn ? styles.dockPinActive : styles.dockPinIdle,
+                ]}
+              />
+            </Pressable>
+
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.natureDockName}>
+              {leftPlayer.name}
+            </Text>
+
+            {/* Center 3D Rounded Exact-Landing Die directly over Lush Meadow Grass */}
+            <Pressable
+              disabled={!canHumanRoll}
+              onPress={executeRoll}
+              hitSlop={10}
+              style={{
+                width: trayW + 10,
+                height: trayH + 10,
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'visible',
+                zIndex: 50,
+              }}>
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  bottom: 6,
+                  width: Math.round(dieFrame * 0.72),
+                  height: Math.round(dieFrame * 0.22),
+                  borderRadius: 999,
+                  backgroundColor: '#0A2404',
+                  opacity: dieShadowOp,
+                  transform: [{ scale: dieShadowScale }],
+                }}
+              />
+              <Animated.View
+                style={{
+                  width: dieSheetWin,
+                  height: dieSheetWin,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'visible',
+                  transform: [
+                    { translateY: dieLift },
+                    { scale: rollPhase !== 'idle' ? dieScale : canHumanRoll ? readyDieScale : 1 },
+                  ],
+                }}>
+                {rollPhase === 'tumble' ? (
+                  <View style={{ width: dieSheetWin, height: dieSheetWin, overflow: 'hidden' }}>
+                    <Animated.Image
+                      source={DIE_SHEETS[activeMeta.key]}
+                      fadeDuration={0}
+                      style={{
+                        width: dieSheetWin * ROLL_COLS,
+                        height: dieSheetWin * ROLL_COLS,
+                        transform: [{ translateX: sheetX }, { translateY: sheetY }],
+                      }}
+                    />
+                  </View>
+                ) : rollPhase === 'land' ? (
+                  <View style={{ width: dieRestSize, height: dieRestSize, overflow: 'hidden' }}>
+                    <Animated.Image
+                      source={DIE_LAND[activeMeta.key][Math.max(0, Math.min(5, landValue - 1))]}
+                      fadeDuration={0}
+                      style={{
+                        width: dieRestSize * LAND_FRAMES,
+                        height: dieRestSize,
+                        transform: [{ translateX: landX }],
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <Image
+                    source={DIE_REST[activeMeta.key][Math.max(0, Math.min(5, shownDiceVal - 1))]}
+                    resizeMode="contain"
+                    fadeDuration={0}
+                    style={{ width: dieRestSize, height: dieRestSize }}
+                  />
+                )}
+              </Animated.View>
+            </Pressable>
+
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.natureDockName}>
+              {rightLabel}
+            </Text>
+
+            {/* Right Wooden Tree-Stump Pedestal + Opponent Bug Avatar */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.stumpWrap,
+                { width: Math.round(dockH * 0.94), height: Math.round(dockH * 0.94) },
+              ]}>
+              {isRightTurn ? (
+                <Animated.View pointerEvents="none" style={[styles.stumpGlowRing, { opacity: activeDockRingOp }]} />
+              ) : null}
+              <Image source={WOOD_STUMP_DISC} resizeMode="contain" style={styles.stumpImg} />
+              <Image
+                source={rightShownMeta.bug}
+                resizeMode="contain"
+                style={[
+                  styles.stumpBugImg,
+                  isRightTurn ? styles.dockPinActive : styles.dockPinIdle,
+                ]}
+              />
+            </View>
+          </View>
+        ) : (
         <View style={{ width: dockW, height: dockH, position: 'relative' }}>
           {/* Single razor-sharp 2x AA console background image */}
           <Image pointerEvents="none" source={DOCK_CONSOLE_PRO} resizeMode="contain" style={styles.dockBgImg} />
@@ -1408,7 +2539,7 @@ export function OfflineMatchScreen() {
               />
             ) : null}
             <Image
-              source={leftMeta.pin}
+              source={getSeatPawnImage(leftPlayer.seat)}
               resizeMode="contain"
               style={[
                 styles.dockPinImg,
@@ -1542,149 +2673,182 @@ export function OfflineMatchScreen() {
             </Animated.View>
           </Pressable>
         </View>
+        )}
       </View>
+      ) : null}
 
-      {/* Pause / Exit Menu Modal */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.dialogCard}>
-            <Text style={styles.dialogTitle}>{labels.paused}</Text>
-            <Pressable onPress={() => setMenuOpen(false)} style={[styles.dialogBtn, styles.dialogBtnBlue]}>
-              <Text style={styles.dialogBtnTxt}>{labels.resume}</Text>
-            </Pressable>
-            <Pressable onPress={handleRestart} style={[styles.dialogBtn, styles.dialogBtnGold]}>
-              <Text style={[styles.dialogBtnTxt, { color: '#3B1700' }]}>{labels.restart}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                clearAsync();
-                setMenuOpen(false);
-                setScreen('lobby');
-              }}
-              style={[styles.dialogBtn, styles.dialogBtnRed]}>
-              <Text style={styles.dialogBtnTxt}>{labels.home}</Text>
-            </Pressable>
+      {/* Small Bottom-Left Corner Exit Popover (same-window overlay -> pixel-exact above ≡ button!) */}
+      {menuOpen && !isFinished ? (
+        <Pressable style={styles.popoverOverlay} onPress={() => setMenuOpen(false)}>
+          <View style={[styles.cornerExitAnchor, { bottom: menuBottom + 38 }]}>
+            <View style={styles.cornerExitCard}>
+              <Pressable
+                onPress={() => {
+                  clearAsync();
+                  setMenuOpen(false);
+                  if (onlineMeta) {
+                    setOfflineConfig({ ...offlineConfig, onlineMeta: undefined });
+                  }
+                  setScreen('lobby');
+                }}
+                style={({ pressed }) => [styles.exitBtn, pressed && styles.pressed]}>
+                <Text style={styles.exitBtnIcon}>↪</Text>
+                <Text style={styles.exitBtnTxt}>{labels.exit}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.cornerExitTail} />
           </View>
-        </View>
-      </Modal>
+        </Pressable>
+      ) : null}
 
-      {/* Full-Screen Realistic Skyblasters Celebration (3.4s) -> Royal Golden Victory Card */}
-      <Modal visible={match.phase === 'finished'} transparent animationType="fade">
-        <View style={[styles.modalBackdrop, { backgroundColor: 'rgba(2, 8, 22, 0.80)' }]}>
-          <VictorySkyblasters
-            visible={match.phase === 'finished'}
-            screenW={screenW}
-            screenH={screenH}
-          />
+      {/* TOP Fireworks Celebration Over Board + BOTTOM Exact Royal Blue & Gold Scroll Card */}
+      {isFinished ? (
+        <View pointerEvents="box-none" style={styles.winOverlayRoot}>
+          {/* Subtle dim scrim so bright fireworks & crown pop cleanly over the board */}
+          <View pointerEvents="none" style={styles.winDimScrim} />
 
-          {!showWinCard ? (
-            <Animated.View
-              pointerEvents="none"
+          {/* Realistic Rockets Launch from Bottom -> Explode Over Top Board! */}
+          <VictorySkyblasters visible screenW={screenW} screenH={screenH} />
+
+          {/* Bottom Royal Scroll Card (matching reference layout!) */}
+          <Animated.View
+            style={[
+              styles.scrollCardAnchor,
+              {
+                paddingBottom: Math.max(insets.bottom, 10) + 6,
+                opacity: winCardOp,
+                transform: [{ translateY: winCardSlide }],
+              },
+            ]}>
+            {/* Subtle Brand Wordmark Above Scroll Roller */}
+            <View pointerEvents="none" style={styles.brandCrestRow}>
+              <Image source={VICTORY_CROWN} resizeMode="contain" style={styles.brandCrestCrown} />
+              <Text style={styles.brandCrestLudo}>LUDO</Text>
+              <Text style={styles.brandCrestSamrat}>सम्राट</Text>
+            </View>
+
+            {/* 3D Royal-Blue & Turned Brass/Gold Scroll Roller Header */}
+            <View style={{ width: scrollW, height: scrollH, alignItems: 'center', justifyContent: 'center', zIndex: 5 }}>
+              <Image
+                pointerEvents="none"
+                source={SCROLL_HEADER_PRO}
+                resizeMode="stretch"
+                style={{ width: scrollW, height: scrollH }}
+              />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[styles.scrollTitleTxt, { maxWidth: Math.round(scrollW * 0.72) }]}>
+                {labels.congrats}
+              </Text>
+            </View>
+
+            {/* Glowing Golden-Trimmed Royal-Blue Scroll Body (exact roller inner width = 81.8%!) */}
+            <View
               style={[
-                styles.celebStage,
-                { opacity: celebOp, transform: [{ scale: celebScale }] },
+                styles.scrollBody,
+                { width: Math.round(scrollW * 0.818), marginTop: -Math.round(scrollH * 0.22) },
               ]}>
-              <Image source={FW_GLOW} resizeMode="contain" style={styles.celebGlow} />
-              <Image source={VICTORY_CROWN} resizeMode="contain" style={styles.celebCrown} />
-              <Text style={styles.celebTitle}>{labels.congrats}</Text>
-              <View style={styles.celebWinnerPill}>
-                <Image source={winnerMeta.pin} resizeMode="contain" style={styles.celebPin} />
-                <Text style={styles.celebWinnerName}>{rankings[0]?.name ?? labels.you}</Text>
-              </View>
-            </Animated.View>
-          ) : (
-            <Animated.View
-              style={[
-                styles.victoryShell,
-                { opacity: winCardOp, transform: [{ scale: winCardScale }] },
-              ]}>
-              {/* Floating 3D Royal Golden Crown overlapping top arch with warm bloom */}
-              <View pointerEvents="none" style={styles.victoryCrownAnchor}>
-                <Image source={FW_GLOW} resizeMode="contain" style={styles.cardCrownGlow} />
-                <Image source={VICTORY_CROWN} resizeMode="contain" style={styles.cardCrownImg} />
-              </View>
-
-              <View style={styles.victoryCardOuter}>
-                <View style={styles.victoryCardInner}>
-                  {/* Subtle top glass sheen bar */}
-                  <View pointerEvents="none" style={styles.victorySheen} />
-
-                  {/* Stylish Gold Ribbon Headline */}
-                  <View style={styles.congratsBanner}>
-                    <Text numberOfLines={1} adjustsFontSizeToFit style={styles.congratsBannerTxt}>
-                      {labels.congrats}
-                    </Text>
-                  </View>
-
-                  <Text style={styles.championSubTxt}>
-                    ★ {rankings[0]?.name ?? labels.you} — {labels.championSub} ★
-                  </Text>
-
-                  {/* Winner Medallion Pedestal */}
-                  <View style={styles.winnerMedallion}>
-                    <Image source={FW_GLOW} resizeMode="contain" style={styles.medallionGlow} />
-                    <Image source={winnerMeta.pin} resizeMode="contain" style={styles.medallionPin} />
-                  </View>
-
-                  <View style={styles.goldDivider} />
-
-                  {/* Sleek Rankings Podium */}
-                  <View style={styles.rankList}>
-                    {rankings.map(r => {
-                      const isFirst = r.rank === 1;
-                      return (
-                        <View
-                          key={r.seat}
-                          style={[styles.rankRow, isFirst && styles.rankRowWinner]}>
-                          <View style={[styles.rankBadge, isFirst && styles.rankBadgeWinner]}>
-                            <Text
-                              style={[
-                                styles.rankNum,
-                                { color: isFirst ? '#3B1700' : RANK_COLORS[r.rank - 1] ?? '#CBD5E1' },
-                              ]}>
-                              #{r.rank}
-                            </Text>
+              <View style={styles.scrollBodyInner}>
+              {/* Rankings List (#1 golden highlight bar, #2+ dark navy recessed bar) */}
+              <View style={styles.scrollRanks}>
+                {rankings.map(r => {
+                  const isFirst = r.rank === 1;
+                  return (
+                    <View key={r.seat} style={styles.scrollRankLine}>
+                      {/* Left #1 Crown Badge */}
+                      <View style={styles.scrollCrownSlot}>
+                        {isFirst ? (
+                          <View style={styles.scrollMiniCrownWrap}>
+                            <Image source={VICTORY_CROWN} resizeMode="contain" style={styles.scrollMiniCrown} />
+                            <Text style={styles.scrollMiniCrownNum}>1</Text>
                           </View>
-                          <Image source={SEAT_META[r.seat].pin} resizeMode="contain" style={styles.rankPin} />
-                          <Text numberOfLines={1} style={[styles.rankName, isFirst && styles.rankNameWinner]}>
-                            {r.name}
-                          </Text>
-                          {isFirst ? (
-                            <Image source={VICTORY_CROWN} resizeMode="contain" style={styles.miniRowCrown} />
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
+                        ) : null}
+                      </View>
+                      {/* Row Bar */}
+                      <View style={[styles.scrollRowBar, isFirst ? styles.scrollRowGold : styles.scrollRowDark]}>
+                        <Image
+                          source={getSeatPawnImage(r.seat)}
+                          resizeMode="contain"
+                          style={styles.scrollRowPin}
+                        />
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.scrollRowName, isFirst ? styles.scrollRowNameGold : styles.scrollRowNameDark]}>
+                          {r.name}
+                        </Text>
+                        {isFirst ? (
+                          <View style={styles.scrollRewardWrap}>
+                            <Image source={TOP_COIN_SPARKLE} resizeMode="contain" style={styles.scrollCoinIcon} />
+                            <Text style={styles.scrollWonTxt}>{labels.wonBadge}</Text>
+                          </View>
+                        ) : (
+                          <Text style={styles.scrollLostTxt}>{labels.lostLbl}</Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
 
-                  {/* Sleek Compact Side-by-Side Pill Buttons (uniform borders, ZERO half-border!) */}
-                  <View style={styles.victoryBtnRow}>
-                    <Pressable
-                      onPress={handleRestart}
-                      style={({ pressed }) => [styles.proBtnGold, pressed && styles.pressed]}>
-                      <View pointerEvents="none" style={styles.proBtnSheen} />
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.proBtnGoldTxt}>
-                        {labels.playAgain}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        clearAsync();
-                        setScreen('lobby');
-                      }}
-                      style={({ pressed }) => [styles.proBtnBlue, pressed && styles.pressed]}>
-                      <View pointerEvents="none" style={styles.proBtnSheenBlue} />
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.proBtnBlueTxt}>
-                        {labels.home}
-                      </Text>
-                    </Pressable>
+              {/* Classic Crimson/Maroon WIN | LOSE Split Score Table (Real Local Stats!) */}
+              <View style={styles.scoreTable}>
+                <View style={styles.scoreHeaderRow}>
+                  <View style={[styles.scoreCell, styles.scoreCellDiv]}>
+                    <Text style={styles.scoreHeaderTxt}>{labels.winHeader}</Text>
+                  </View>
+                  <View style={styles.scoreCell}>
+                    <Text style={styles.scoreHeaderTxt}>{labels.loseHeader}</Text>
+                  </View>
+                </View>
+                <View style={styles.scoreValRow}>
+                  <View style={[styles.scoreCell, styles.scoreCellDiv]}>
+                    <Text style={styles.scoreValTxt}>{stats.games_won}</Text>
+                  </View>
+                  <View style={styles.scoreCell}>
+                    <Text style={styles.scoreValTxt}>{stats.games_lost}</Text>
                   </View>
                 </View>
               </View>
-            </Animated.View>
-          )}
+
+              {/* Exact 4-Button Bottom Action Row: Back | Home | Share | Green Replay */}
+              <View style={styles.scrollBtnRow}>
+                <Pressable
+                  onPress={() => {
+                    clearAsync();
+                    setScreen('lobby');
+                  }}
+                  style={({ pressed }) => [styles.scrollIconBtn, pressed && styles.pressed]}>
+                  <View pointerEvents="none" style={styles.btnTopSheen} />
+                  <Image source={ICON_WIN_BACK} resizeMode="contain" style={styles.scrollBtnIcon} />
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    clearAsync();
+                    setScreen('lobby');
+                  }}
+                  style={({ pressed }) => [styles.scrollIconBtn, pressed && styles.pressed]}>
+                  <View pointerEvents="none" style={styles.btnTopSheen} />
+                  <Image source={ICON_WIN_HOME} resizeMode="contain" style={styles.scrollBtnIcon} />
+                </Pressable>
+                <Pressable
+                  onPress={handleShareWin}
+                  style={({ pressed }) => [styles.scrollIconBtn, pressed && styles.pressed]}>
+                  <View pointerEvents="none" style={styles.btnTopSheen} />
+                  <Image source={ICON_WIN_SHARE} resizeMode="contain" style={styles.scrollBtnIcon} />
+                </Pressable>
+                <Pressable
+                  onPress={handleRestart}
+                  style={({ pressed }) => [styles.scrollReplayBtn, pressed && styles.pressed]}>
+                  <View pointerEvents="none" style={styles.btnTopSheenGreen} />
+                  <Image source={ICON_WIN_REPLAY} resizeMode="contain" style={styles.scrollReplayIcon} />
+                </Pressable>
+              </View>
+              </View>
+            </View>
+          </Animated.View>
         </View>
-      </Modal>
+      ) : null}
     </View>
   );
 }
@@ -1693,6 +2857,54 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0A254E' },
   fullBg: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%' },
   pressed: { transform: [{ scale: 0.94 }], opacity: 0.92 },
+
+  cornerDockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  cornerSpacer: { width: 98, height: 58 },
+  cornerDockOuter: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  cornerDockIdle: { opacity: 0.62 },
+  cornerDockBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0B53B8',
+    borderWidth: 2,
+    borderColor: '#C59A32',
+    borderRadius: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+    gap: 5,
+    elevation: 8,
+  },
+  cornerDockBarNature: { backgroundColor: '#3E2411', borderColor: '#B58932' },
+  cornerDockBarActive: { borderColor: '#FFE87A', borderWidth: 2.4, elevation: 12 },
+  cornerPawnSlot: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  cornerPawnImg: { width: 32, height: 34 },
+  cornerTray: {
+    width: 50,
+    height: 50,
+    borderRadius: 10,
+    backgroundColor: '#F5D6DA',
+    borderWidth: 1.8,
+    borderColor: '#7A4248',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  cornerTrayNature: { backgroundColor: '#F5E8C6', borderColor: '#6E461E' },
+  cornerTrayReady: { borderColor: '#FFE066', borderWidth: 2.2 },
+  cornerArrow: { position: 'absolute', zIndex: 20 },
+  cornerArrowTxt: {
+    color: '#FFC824',
+    fontSize: 22,
+    fontWeight: '900',
+    textShadowColor: '#5A1E00',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 3,
+  },
 
   boardArea: {
     flex: 1,
@@ -1714,15 +2926,6 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
 
-  captureRing: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
-    zIndex: 60,
-  },
   pinPress: {
     position: 'absolute',
     alignItems: 'center',
@@ -1766,6 +2969,144 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
     zIndex: 25,
+  },
+  /* Exact Online Match HUD (Image 4: floating avatars + globes + tip + royal-blue stats bar + center 3D die) */
+  onlineHudWrap: { alignItems: 'center', position: 'relative' },
+  buddyBubble: {
+    position: 'absolute',
+    right: 6,
+    top: -62,
+    maxWidth: 186,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    elevation: 10,
+    zIndex: 40,
+  },
+  buddyCloseBtn: {
+    position: 'absolute',
+    right: -8,
+    top: -10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.8,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 12,
+  },
+  buddyCloseTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', includeFontPadding: false },
+  buddyTxt: { color: '#1E293B', fontSize: 11.5, fontWeight: '800', textAlign: 'center', lineHeight: 15 },
+  buddyTail: {
+    position: 'absolute',
+    right: 26,
+    bottom: -7,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderTopWidth: 8,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#FFFFFF',
+  },
+  onlineAvatarsRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    marginBottom: 4,
+  },
+  onlineAvatarLeftGroup: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  onlineAvatarRightGroup: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  onlineAvatarWrap: { position: 'relative' },
+  onlinePortrait: {
+    width: 60,
+    height: 60,
+    borderRadius: 6,
+    borderWidth: 2.5,
+    borderColor: '#94A3B8',
+    overflow: 'hidden',
+    backgroundColor: '#1E293B',
+    elevation: 6,
+  },
+  onlinePortraitActive: {
+    borderColor: '#22C55E',
+    borderWidth: 3,
+    shadowColor: '#22C55E',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.7,
+    shadowRadius: 6,
+  },
+  onlinePortraitImg: { width: '100%', height: '100%' },
+  chatDotsBtn: {
+    position: 'absolute',
+    left: -10,
+    top: -10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    zIndex: 10,
+    elevation: 6,
+  },
+  chatDotsTxt: { color: '#0F172A', fontSize: 10, fontWeight: '900', includeFontPadding: false, letterSpacing: 0.5 },
+  giftMiniBtn: { position: 'absolute', left: -24, top: -6, width: 26, height: 26, zIndex: 10, alignItems: 'center', justifyContent: 'center' },
+  giftMiniImg: { width: 24, height: 24 },
+  onlineGlobeImg: { width: 28, height: 28, marginBottom: 4 },
+  onlineArrowWrap: { alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
+  onlineDownArrow: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 11,
+    borderRightWidth: 11,
+    borderTopWidth: 13,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#FACC15',
+  },
+  onlineStatsBar: {
+    width: '100%',
+    height: 62,
+    borderRadius: 12,
+    backgroundColor: '#0A3E8C',
+    borderWidth: 2,
+    borderColor: '#F4C64E',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 6,
+    elevation: 10,
+  },
+  onlineStatSideLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  onlineStatSideRight: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
+  onlinePinCol: { alignItems: 'center', justifyContent: 'center', width: 32 },
+  onlinePinImg: { width: 28, height: 28 },
+  connDotsRow: { flexDirection: 'row', gap: 2, marginTop: 1 },
+  connDotOn: { width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: '#22C55E' },
+  onlineTextCol: { flex: 1, justifyContent: 'center' },
+  onlineNameTxt: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '900', includeFontPadding: false },
+  onlineMiniStatRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
+  onlineMiniIcon: { width: 13, height: 13 },
+  onlineMiniVal: { color: '#FFE066', fontSize: 11, fontWeight: '900', includeFontPadding: false },
+  onlineHelpDot: { width: 13, height: 13, borderRadius: 7, borderWidth: 1, borderColor: '#FFE066', alignItems: 'center', justifyContent: 'center' },
+  onlineHelpTxt: { color: '#FFE066', fontSize: 8.5, fontWeight: '900', includeFontPadding: false },
+  onlineDieWell: {
+    width: 60,
+    height: 60,
+    borderRadius: 11,
+    backgroundColor: '#FBEAEA',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 6,
+    elevation: 6,
+    overflow: 'visible',
   },
   dockBgImg: { width: '100%', height: '100%' },
   dockWingPin: {
@@ -1812,293 +3153,355 @@ const styles = StyleSheet.create({
     zIndex: 50,
   },
 
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(2, 10, 26, 0.82)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
+  popoverOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(2, 8, 22, 0.24)',
+    zIndex: 60,
   },
-  dialogCard: {
-    width: '100%',
-    maxWidth: 304,
+  cornerExitAnchor: {
+    position: 'absolute',
+    left: 12,
+    alignItems: 'flex-start',
+  },
+  cornerExitCard: {
     backgroundColor: '#0A3E86',
     borderWidth: 2,
     borderColor: '#F5D247',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    gap: 10,
-    elevation: 12,
+    borderRadius: 12,
+    padding: 4.5,
+    elevation: 14,
   },
-  dialogTitle: { color: '#FFE066', fontSize: 21, fontWeight: '900', marginBottom: 4 },
-  dialogBtn: {
-    width: '100%',
-    borderRadius: 999,
-    borderWidth: 2,
+  cornerExitTail: {
+    width: 10,
+    height: 10,
+    marginLeft: 10,
+    marginTop: -6,
+    backgroundColor: '#0A3E86',
+    borderRightWidth: 2,
+    borderBottomWidth: 2,
     borderColor: '#F5D247',
-    paddingVertical: 10,
-    alignItems: 'center',
+    transform: [{ rotate: '45deg' }],
+    zIndex: -1,
   },
-  dialogBtnBlue: { backgroundColor: '#1260CC' },
-  dialogBtnGold: { backgroundColor: '#F5B82E' },
-  dialogBtnRed: { backgroundColor: '#B91C1C' },
-  dialogBtnTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', letterSpacing: 0.6 },
-
-  // Stage 1: Full-screen floating fireworks celebration splash (3.4s)
-  celebStage: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 6,
-    paddingHorizontal: 24,
-  },
-  celebGlow: {
-    position: 'absolute',
-    width: 290,
-    height: 290,
-    tintColor: '#FFD54F',
-    opacity: 0.45,
-  },
-  celebCrown: {
-    width: 144,
-    height: 102,
-    marginBottom: 8,
-  },
-  celebTitle: {
-    color: '#FFE680',
-    fontSize: 30,
-    fontWeight: '900',
-    letterSpacing: 1.6,
-    textAlign: 'center',
-    textShadowColor: 'rgba(180, 95, 0, 0.95)',
-    textShadowOffset: { width: 0, height: 3 },
-    textShadowRadius: 10,
-  },
-  celebWinnerPill: {
-    marginTop: 14,
+  exitBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(9, 37, 97, 0.88)',
-    borderWidth: 2,
-    borderColor: '#F5C842',
-    borderRadius: 999,
-    paddingHorizontal: 22,
-    paddingVertical: 7,
-    elevation: 10,
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#B91C1C',
+    borderWidth: 1.4,
+    borderColor: '#FFE066',
+    borderRadius: 8,
+    paddingVertical: 5.5,
+    paddingHorizontal: 14,
   },
-  celebPin: { width: 26, height: 26 },
-  celebWinnerName: {
+  exitBtnIcon: { color: '#FFE066', fontSize: 13, fontWeight: '900', includeFontPadding: false },
+  exitBtnTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '900', letterSpacing: 0.7, includeFontPadding: false },
+
+  // Top Board #1 Crown Overlay
+  yardCrownOverlay: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 85,
+  },
+  yardCrownNum: {
+    position: 'absolute',
+    color: '#FFF8D6',
+    fontSize: 28,
+    fontWeight: '900',
+    top: '39%',
+    textShadowColor: '#2B1100',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 5,
+  },
+
+  // Full-Screen Overlay Hosting Top Fireworks + Bottom Royal Scroll Card
+  winOverlayRoot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 90,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  winDimScrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(2, 8, 22, 0.42)',
+  },
+  scrollCardAnchor: {
+    width: '100%',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  brandCrestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  brandCrestCrown: {
+    width: 34,
+    height: 24,
+    transform: [{ rotate: '-10deg' }],
+    marginRight: -4,
+  },
+  brandCrestLudo: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+    textShadowColor: '#0A3E86',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  brandCrestSamrat: {
+    color: '#FFD54F',
+    fontSize: 20,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.85)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  scrollTitleTxt: {
+    position: 'absolute',
+    color: '#FFE34D',
+    fontSize: 25,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.92)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+    includeFontPadding: false,
+  },
+  scrollBody: {
+    backgroundColor: '#072A6A',
+    borderLeftWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#F5C842',
+    borderBottomLeftRadius: 15,
+    borderBottomRightRadius: 15,
+    padding: 3,
+    elevation: 18,
+  },
+  scrollBodyInner: {
+    width: '100%',
+    borderBottomLeftRadius: 11.5,
+    borderBottomRightRadius: 11.5,
+    backgroundColor: '#08327A',
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(130, 188, 255, 0.28)',
+    paddingTop: 18,
+    paddingBottom: 11,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    gap: 10,
+  },
+  scrollRanks: {
+    width: '100%',
+    gap: 7,
+  },
+  scrollRankLine: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  scrollCrownSlot: {
+    width: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollMiniCrownWrap: {
+    width: 34,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollMiniCrown: { width: 34, height: 24 },
+  scrollMiniCrownNum: {
+    position: 'absolute',
+    color: '#3B1700',
+    fontSize: 10.5,
+    fontWeight: '900',
+    top: 7,
+  },
+  scrollRowBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6.5,
+    gap: 8,
+  },
+  scrollRowGold: {
+    backgroundColor: '#FFD224',
+    borderWidth: 1.5,
+    borderColor: '#FFF3A0',
+    elevation: 4,
+  },
+  scrollRowDark: {
+    backgroundColor: '#041C48',
+    borderWidth: 1,
+    borderColor: 'rgba(130, 178, 240, 0.25)',
+  },
+  scrollRowPin: { width: 22, height: 22 },
+  scrollRowName: { flex: 1, fontSize: 14.5, fontWeight: '900' },
+  scrollRowNameGold: { color: '#3B1700' },
+  scrollRowNameDark: { color: '#E2ECFF' },
+  scrollRewardWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  scrollCoinIcon: { width: 19, height: 19 },
+  scrollWonTxt: { color: '#3B1700', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.4 },
+  scrollLostTxt: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
+
+  // Classic Crimson / Maroon WIN | LOSE Split Score Table
+  scoreTable: {
+    width: '100%',
+    borderRadius: 6,
+    borderWidth: 1.6,
+    borderColor: '#F5C842',
+    overflow: 'hidden',
+  },
+  scoreHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: '#820B0E',
+    borderBottomWidth: 1.4,
+    borderBottomColor: '#F5C842',
+  },
+  scoreValRow: {
+    flexDirection: 'row',
+    backgroundColor: '#560508',
+  },
+  scoreCell: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 5,
+  },
+  scoreCellDiv: {
+    borderRightWidth: 1.4,
+    borderRightColor: '#F5C842',
+  },
+  scoreHeaderTxt: {
+    color: '#FFE066',
+    fontSize: 13.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  scoreValTxt: {
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '900',
-    letterSpacing: 0.4,
   },
 
-  // Stage 2: Redesigned Flagship Royal Golden Victory Card (compact, sleek, uniform borders!)
-  victoryShell: {
+  // Exact 4-Button Bottom Action Row (uniform crisp borders — zero half-border!)
+  scrollBtnRow: {
     width: '100%',
-    maxWidth: 296,
+    flexDirection: 'row',
     alignItems: 'center',
-    zIndex: 6,
-    paddingTop: 46,
+    gap: 8,
+    paddingHorizontal: 2,
   },
-  victoryCrownAnchor: {
-    position: 'absolute',
-    top: -12,
-    zIndex: 10,
+  scrollIconBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: '#1E7AD8',
+    borderWidth: 1.8,
+    borderColor: '#7CC6FF',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  cardCrownGlow: {
-    position: 'absolute',
-    width: 156,
-    height: 156,
-    tintColor: '#FFD54F',
-    opacity: 0.45,
-  },
-  cardCrownImg: {
-    width: 108,
-    height: 76,
-  },
-  victoryCardOuter: {
-    width: '100%',
-    borderRadius: 22,
-    padding: 3,
-    backgroundColor: '#F5C842',
-    borderWidth: 1.5,
-    borderColor: '#9A6700',
-    elevation: 18,
-  },
-  victoryCardInner: {
-    width: '100%',
-    borderRadius: 19,
-    backgroundColor: '#0A2E72',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 240, 175, 0.5)',
-    paddingTop: 34,
-    paddingBottom: 15,
-    paddingHorizontal: 15,
-    alignItems: 'center',
     overflow: 'hidden',
+    elevation: 4,
   },
-  victorySheen: {
+  scrollBtnIcon: { width: 22, height: 22 },
+  scrollReplayBtn: {
+    flex: 1.75,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: '#36C91B',
+    borderWidth: 1.8,
+    borderColor: '#A8FF8E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    elevation: 5,
+  },
+  scrollReplayIcon: { width: 26, height: 26 },
+  btnTopSheen: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 66,
-    backgroundColor: 'rgba(92, 168, 255, 0.14)',
+    height: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
   },
-  congratsBanner: {
-    width: '100%',
-    borderRadius: 11,
-    backgroundColor: '#1246A0',
-    borderWidth: 1.5,
-    borderColor: '#FFE066',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+  btnTopSheenGreen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.26)',
+  },
+
+  // Nature Theme Wooden Tree-Stump Dock
+  natureDockRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    elevation: 4,
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
-  congratsBannerTxt: {
-    color: '#FFE680',
-    fontSize: 18,
+  stumpWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  stumpGlowRing: {
+    position: 'absolute',
+    width: '108%',
+    height: '108%',
+    borderRadius: 999,
+    borderWidth: 2.5,
+    borderColor: '#FFF5B8',
+    backgroundColor: 'rgba(255, 240, 160, 0.16)',
+  },
+  stumpImg: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+  },
+  stumpBugImg: {
+    width: '58%',
+    height: '58%',
+    zIndex: 2,
+  },
+  natureDockName: {
+    flex: 1,
+    color: '#FFE66D',
+    fontSize: 16.5,
     fontWeight: '900',
-    letterSpacing: 1.1,
-    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textAlign: 'center',
+    includeFontPadding: false,
+    textShadowColor: 'rgba(0, 0, 0, 0.90)',
     textShadowOffset: { width: 0, height: 1.5 },
     textShadowRadius: 3,
-  },
-  championSubTxt: {
-    color: '#DCEBFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginTop: 6,
-    textTransform: 'uppercase',
-  },
-  winnerMedallion: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginTop: 9,
-    backgroundColor: '#071F50',
-    borderWidth: 2,
-    borderColor: '#F6CE4B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  medallionGlow: {
-    position: 'absolute',
-    width: 84,
-    height: 84,
-    tintColor: '#FFD54F',
-    opacity: 0.34,
-  },
-  medallionPin: {
-    width: 44,
-    height: 44,
-  },
-  goldDivider: {
-    width: '84%',
-    height: 1.2,
-    backgroundColor: 'rgba(245, 200, 66, 0.36)',
-    marginVertical: 10,
-  },
-  rankList: { width: '100%', gap: 6, marginBottom: 12 },
-  rankRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(5, 22, 58, 0.86)',
-    borderWidth: 1,
-    borderColor: 'rgba(130, 178, 240, 0.24)',
-    borderRadius: 11,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  rankRowWinner: {
-    backgroundColor: 'rgba(245, 196, 56, 0.18)',
-    borderColor: '#F6CE4B',
-    borderWidth: 1.5,
-  },
-  rankBadge: {
-    width: 28,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.09)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rankBadgeWinner: {
-    backgroundColor: '#F6CE4B',
-  },
-  rankNum: { fontSize: 12.5, fontWeight: '900' },
-  rankPin: { width: 22, height: 22 },
-  rankName: { flex: 1, color: '#E2ECFF', fontSize: 13.5, fontWeight: '800' },
-  rankNameWinner: { color: '#FFE888', fontWeight: '900' },
-  miniRowCrown: { width: 22, height: 15 },
-  victoryBtnRow: {
-    width: '100%',
-    flexDirection: 'row',
-    gap: 9,
-  },
-  proBtnGold: {
-    flex: 1,
-    borderRadius: 999,
-    backgroundColor: '#F5B82E',
-    borderWidth: 1.8,
-    borderColor: '#FFF0A0',
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    elevation: 5,
-  },
-  proBtnSheen: {
-    position: 'absolute',
-    top: 2,
-    left: 12,
-    right: 12,
-    height: 9,
-    borderRadius: 99,
-    backgroundColor: 'rgba(255, 255, 255, 0.30)',
-  },
-  proBtnGoldTxt: {
-    color: '#3B1700',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  proBtnBlue: {
-    flex: 1,
-    borderRadius: 999,
-    backgroundColor: '#1260CC',
-    borderWidth: 1.8,
-    borderColor: '#F5C842',
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    elevation: 5,
-  },
-  proBtnSheenBlue: {
-    position: 'absolute',
-    top: 2,
-    left: 12,
-    right: 12,
-    height: 9,
-    borderRadius: 99,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
-  },
-  proBtnBlueTxt: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.6,
+    paddingHorizontal: 4,
   },
 });

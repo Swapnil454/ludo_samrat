@@ -212,3 +212,156 @@ func TestAutoMovePrefersCaptureAndHome(t *testing.T) {
 		t.Fatalf("expected token 1 (captures opponent at global cell 14), got %d", best)
 	}
 }
+
+func TestOneKillWinEndsImmediatelyOnFirstCapture(t *testing.T) {
+	st := newTestGame(t, DefaultOneKillWinRules(), 0, 2)
+
+	// Seat 0 at progress 2 (global cell 2, non-safe); Seat 2 starts at cell 26.
+	// Safe cell test: seat 2 sitting on star cell 8 MUST NOT be captured or end the game.
+	st.Players[0].Tokens[0] = 5
+	st.Players[1].Tokens[0] = 34 // seat 2: (26 + 34) % 52 = 8 (safe star!)
+	if _, err := st.ApplyRoll(0, 3); err != nil {
+		t.Fatal(err)
+	}
+	mvSafe, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mvSafe.Captured) != 0 || mvSafe.MatchFinished {
+		t.Fatalf("safe cell must not capture or end One Kill Win match: %+v", mvSafe)
+	}
+
+	// Non-safe cell kill test: seat 0 lands on global cell 10 occupied by seat 2.
+	st.CurrentSeat = 0
+	st.Phase = PhaseAwaitingRoll
+	st.Players[0].Tokens[0] = 7  // cell 7
+	st.Players[1].Tokens[0] = 36 // seat 2: (26 + 36) % 52 = 10 (non-safe!)
+	if _, err := st.ApplyRoll(0, 3); err != nil {
+		t.Fatal(err)
+	}
+	mvKill, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mvKill.Captured) != 1 || !mvKill.PlayerWon || !mvKill.MatchFinished || mvKill.PlayerRank != 1 {
+		t.Fatalf("expected immediate One Kill Win victory on capture, got %+v", mvKill)
+	}
+	if st.Players[1].Tokens[0] != ProgressBase {
+		t.Fatalf("captured opponent token must return to base, got %d", st.Players[1].Tokens[0])
+	}
+	ranks := st.Rankings()
+	if ranks[0].Seat != 0 || ranks[0].Rank != 1 || ranks[1].Seat != 2 || ranks[1].Rank != 2 {
+		t.Fatalf("unexpected One Kill Win rankings: %+v", ranks)
+	}
+}
+
+func TestQuickModeFullRules(t *testing.T) {
+	st := newTestGame(t, DefaultQuickRules(), 0, 2)
+
+	// Strictly 2 tokens per player in Quick mode.
+	if len(st.Players[0].Tokens) != 2 || len(st.Players[1].Tokens) != 2 {
+		t.Fatalf("expected 2 tokens per player in Quick mode, got %d / %d", len(st.Players[0].Tokens), len(st.Players[1].Tokens))
+	}
+
+	// No 6 needed to leave home: rolling a 2 unlocks both base tokens.
+	roll, err := st.ApplyRoll(0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roll.LegalMoves) != 2 {
+		t.Fatalf("expected both base tokens movable on roll 2, got %+v", roll.LegalMoves)
+	}
+	mvExit, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mvExit.ToProgress != ProgressStart || mvExit.ExtraTurn {
+		t.Fatalf("expected exit to progress 0 without extra turn, got %+v", mvExit)
+	}
+
+	// Reaching home with 1st token grants an extra turn (NOT win yet because 2nd token still active).
+	st.CurrentSeat = 0
+	st.Phase = PhaseAwaitingRoll
+	st.Players[0].Tokens[0] = 54
+	st.Players[0].Tokens[1] = 10
+	if _, err := st.ApplyRoll(0, 2); err != nil {
+		t.Fatal(err)
+	}
+	mvHome1, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mvHome1.ReachedHome || !mvHome1.ExtraTurn || mvHome1.MatchFinished {
+		t.Fatalf("expected extra turn after 1st token home in Quick mode, got %+v", mvHome1)
+	}
+
+	// Bringing 2nd token home immediately ends the match with rank #1!
+	st.Players[0].Tokens[1] = 53
+	if _, err := st.ApplyRoll(0, 3); err != nil {
+		t.Fatal(err)
+	}
+	mvWin, err := st.ApplyMove(0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mvWin.ReachedHome || !mvWin.PlayerWon || !mvWin.MatchFinished || mvWin.PlayerRank != 1 {
+		t.Fatalf("expected immediate Quick mode victory after 2nd token home, got %+v", mvWin)
+	}
+}
+
+func TestTeamUpNoFriendlyFireAndTeamVictory(t *testing.T) {
+	rules := DefaultClassicRules()
+	rules.Mode = ModeTeamUpClassic
+	rules.TokensPerPlayer = 1
+	rules.RequireSixToExit = false
+	rules.TeamUp = true
+	st := newTestGame(t, rules, 0, 1, 2, 3)
+
+	// No friendly fire: Seat 0 (Team 0) landing on Seat 2 (Team 0) at non-safe cell 3 must NOT capture!
+	st.Players[0].Tokens[0] = 1
+	st.Players[2].Tokens[0] = 29 // seat 2: (26 + 29) % 52 = 3 (non-safe!)
+	if _, err := st.ApplyRoll(0, 2); err != nil {
+		t.Fatal(err)
+	}
+	mvMate, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mvMate.Captured) != 0 || st.Players[2].Tokens[0] != 29 {
+		t.Fatalf("teammate must NOT capture teammate: %+v", mvMate)
+	}
+
+	// Seat 0 finishes first -> match must NOT end yet (teammate Seat 2 still active!).
+	st.CurrentSeat = 0
+	st.Phase = PhaseAwaitingRoll
+	st.Players[0].Tokens[0] = 55
+	if _, err := st.ApplyRoll(0, 1); err != nil {
+		t.Fatal(err)
+	}
+	mvFirst, err := st.ApplyMove(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mvFirst.MatchFinished {
+		t.Fatalf("Team Up must wait for BOTH teammates to finish home")
+	}
+
+	// Teammate Seat 2 finishes -> BOTH Seat 0 & Seat 2 win Rank #1!
+	st.CurrentSeat = 2
+	st.Phase = PhaseAwaitingRoll
+	st.Players[2].Tokens[0] = 55
+	if _, err := st.ApplyRoll(2, 1); err != nil {
+		t.Fatal(err)
+	}
+	mvWin, err := st.ApplyMove(2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mvWin.MatchFinished {
+		t.Fatalf("expected Team Up match to finish once both teammates reach home")
+	}
+	if st.Players[0].Rank != 1 || st.Players[2].Rank != 1 || st.Players[1].Rank != 2 || st.Players[3].Rank != 2 {
+		t.Fatalf("unexpected Team Up ranks: 0=%d 1=%d 2=%d 3=%d",
+			st.Players[0].Rank, st.Players[1].Rank, st.Players[2].Rank, st.Players[3].Rank)
+	}
+}

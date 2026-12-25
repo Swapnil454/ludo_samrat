@@ -35,9 +35,16 @@ var SafeCells = map[int]bool{
 type Mode string
 
 const (
-	ModeClassic Mode = "classic"
-	ModeQuick   Mode = "quick"
+	ModeClassic       Mode = "classic"
+	ModeQuick         Mode = "quick"
+	ModeOneKillWin    Mode = "one_kill_win"
+	ModeTeamUpClassic Mode = "team_up_classic"
+	ModeTeamUpQuick   Mode = "team_up_quick"
 )
+
+func teamOfSeat(seat int) int {
+	return seat % 2 // Seats 0 & 2 -> Team 0 (T1); Seats 1 & 3 -> Team 1 (T2)
+}
 
 type Phase string
 
@@ -75,6 +82,8 @@ type RulesConfig struct {
 	ExtraTurnOnCapture bool
 	ExtraTurnOnHome    bool
 	QuickFirstWins     bool // If true, match ends as soon as 1st player finishes all tokens.
+	OneKillWins        bool // If true, first player to capture any opponent pawn wins immediately.
+	TeamUp             bool // If true, 0&2 vs 1&3 (no friendly fire, both teammates must finish to win).
 }
 
 func DefaultClassicRules() RulesConfig {
@@ -87,6 +96,21 @@ func DefaultClassicRules() RulesConfig {
 		ExtraTurnOnCapture: true,
 		ExtraTurnOnHome:    true,
 		QuickFirstWins:     false,
+		OneKillWins:        false,
+	}
+}
+
+func DefaultOneKillWinRules() RulesConfig {
+	return RulesConfig{
+		Mode:               ModeOneKillWin,
+		TokensPerPlayer:    4,
+		RequireSixToExit:   false,
+		TripleSixPenalty:   true,
+		ExtraTurnOnSix:     true,
+		ExtraTurnOnCapture: false,
+		ExtraTurnOnHome:    true,
+		QuickFirstWins:     true,
+		OneKillWins:        true,
 	}
 }
 
@@ -365,6 +389,10 @@ func (s *State) ApplyMove(seat, tokenID int) (MoveResult, error) {
 			if opp.Seat == seat || opp.Status != PlayerActive {
 				continue
 			}
+			// Team Up rule: teammates (0&2 or 1&3) can NEVER capture each other!
+			if s.Rules.TeamUp && teamOfSeat(opp.Seat) == teamOfSeat(seat) {
+				continue
+			}
 			for oppTokID, oppProg := range opp.Tokens {
 				if GlobalCell(opp.Seat, oppProg) == destCell {
 					opp.Tokens[oppTokID] = ProgressBase
@@ -376,6 +404,22 @@ func (s *State) ApplyMove(seat, tokenID int) (MoveResult, error) {
 				}
 			}
 		}
+	}
+
+	// One Kill Win: first player to capture ANY opponent pawn wins immediately!
+	if s.Rules.OneKillWins && len(res.Captured) > 0 {
+		p.Status = PlayerFinished
+		p.Rank = 1
+		res.PlayerWon = true
+		res.PlayerRank = 1
+		s.PendingDice = 0
+		s.LegalMoves = []int{}
+		s.assignRemainingRanksByProgress()
+		s.Phase = PhaseFinished
+		res.MatchFinished = true
+		res.NextSeat = s.CurrentSeat
+		res.NextPhase = PhaseFinished
+		return res, nil
 	}
 
 	// Check if player finished all tokens.
@@ -604,6 +648,38 @@ func (s *State) checkMatchEnd() bool {
 		case PlayerActive:
 			active++
 		}
+	}
+
+	if s.Rules.TeamUp {
+		teamFinished := [2]int{}
+		teamForfeited := [2]int{}
+		teamSize := [2]int{}
+		for _, p := range s.Players {
+			tm := teamOfSeat(p.Seat)
+			teamSize[tm]++
+			if p.Status == PlayerFinished {
+				teamFinished[tm]++
+			} else if p.Status == PlayerForfeited {
+				teamForfeited[tm]++
+			}
+		}
+		winTeam := -1
+		if teamSize[0] > 0 && (teamFinished[0] == teamSize[0] || (teamSize[1] > 0 && teamForfeited[1] == teamSize[1])) {
+			winTeam = 0
+		} else if teamSize[1] > 0 && (teamFinished[1] == teamSize[1] || (teamSize[0] > 0 && teamForfeited[0] == teamSize[0])) {
+			winTeam = 1
+		}
+		if winTeam >= 0 {
+			for i := range s.Players {
+				if teamOfSeat(s.Players[i].Seat) == winTeam {
+					s.Players[i].Rank = 1
+				} else {
+					s.Players[i].Rank = 2
+				}
+			}
+			return true
+		}
+		return false
 	}
 
 	if s.Rules.QuickFirstWins && finished >= 1 {

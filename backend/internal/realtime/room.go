@@ -23,6 +23,7 @@ const (
 	rcRejoin
 	rcTurnTimeout
 	rcBotAct
+	rcAutoMove
 	rcForceAbort
 )
 
@@ -31,7 +32,9 @@ type roomCmd struct {
 	client   *Client
 	userID   string
 	reqID    string
+	seat     int
 	tokenID  int
+	nonce    uint64
 	emoteID  string
 	replyErr func(code, msg string)
 }
@@ -66,8 +69,9 @@ type Room struct {
 
 	cmds      chan roomCmd
 	done      chan struct{}
-	turnTimer *time.Timer
-	botTimer  *time.Timer
+	turnTimer     *time.Timer
+	botTimer      *time.Timer
+	autoMoveTimer *time.Timer
 }
 
 func NewRoom(opts RoomOptions, state *game.State, repo MatchRepository, walletSvc *wallet.Service, log *slog.Logger) *Room {
@@ -77,6 +81,10 @@ func NewRoom(opts RoomOptions, state *game.State, repo MatchRepository, walletSv
 		} else {
 			opts.TurnTimeout = 15 * time.Second
 		}
+	}
+	// Hard cap dice roll / turn timeout at 15 seconds maximum.
+	if opts.TurnTimeout > 15*time.Second {
+		opts.TurnTimeout = 15 * time.Second
 	}
 	if opts.BotDelay <= 0 {
 		opts.BotDelay = 500 * time.Millisecond
@@ -147,6 +155,8 @@ func (r *Room) run() {
 			r.handleTurnTimeout()
 		case rcBotAct:
 			r.handleBotAct()
+		case rcAutoMove:
+			r.handleAutoMove(cmd.seat, cmd.tokenID, cmd.nonce)
 		case rcForceAbort:
 			r.finishMatch("aborted")
 		}
@@ -240,6 +250,22 @@ func (r *Room) handleRollDice(userID, reqID string, c *Client, isAuto bool) {
 		})
 	}
 	r.scheduleTurn()
+
+	// When exactly one legal pawn can move, auto-run it on the server after the 3D dice
+	// landing animation finishes (~650ms) so gameplay feels snappy and effortless.
+	if !res.AutoSkip && len(res.LegalMoves) == 1 {
+		targetSeat := res.Seat
+		targetToken := res.LegalMoves[0]
+		targetNonce := res.Nonce
+		r.autoMoveTimer = time.AfterFunc(650*time.Millisecond, func() {
+			r.enqueue(roomCmd{
+				kind:    rcAutoMove,
+				seat:    targetSeat,
+				tokenID: targetToken,
+				nonce:   targetNonce,
+			})
+		})
+	}
 }
 
 func (r *Room) handleMoveToken(userID, reqID string, tokenID int, c *Client, isAuto bool) {
@@ -321,6 +347,20 @@ func (r *Room) handleLeave(userID string) {
 	r.scheduleTurn()
 }
 
+func (r *Room) handleAutoMove(seat, tokenID int, nonce uint64) {
+	if r.ended || r.state.Phase != game.PhaseAwaitingMove {
+		return
+	}
+	if r.state.CurrentSeat != seat || r.state.DiceNonce != nonce {
+		return
+	}
+	p := r.playerBySeat(seat)
+	if p == nil || p.Status != game.PlayerActive {
+		return
+	}
+	r.handleMoveToken(p.UserID, "", tokenID, nil, true)
+}
+
 func (r *Room) handleTurnTimeout() {
 	if r.ended {
 		return
@@ -392,14 +432,25 @@ func (r *Room) finishMatch(reason string) {
 		winnerUserID = rankings[0].UserID
 	}
 
+	winnerShares := make(map[string]int64)
+	for _, rk := range rankings {
+		if rk.Rank == 1 && rk.UserID != "" {
+			winnerShares[rk.UserID] = 1
+		}
+	}
+	if len(winnerShares) == 0 && winnerUserID != "" {
+		winnerShares[winnerUserID] = 1
+	}
+
 	// Settle escrow pot strictly for paid human players so total coins always conserve.
-	if r.opts.PotTotal > 0 && r.walletSvc != nil && winnerUserID != "" {
+	// In Team Up (2v2), both Rank #1 teammates split the prize pool 50/50 atomically!
+	if r.opts.PotTotal > 0 && r.walletSvc != nil && len(winnerShares) > 0 {
 		res, err := r.walletSvc.SettleMatchPot(context.Background(), wallet.EscrowSettleRequest{
 			MatchID:      r.opts.ID,
 			Currency:     r.opts.Config.Currency,
 			PotTotal:     r.opts.PotTotal,
 			RakeBps:      r.opts.Config.RakeBps,
-			WinnerShares: map[string]int64{winnerUserID: 1},
+			WinnerShares: winnerShares,
 		})
 		if err != nil {
 			r.log.Error("failed to settle match escrow; worker reconciler will recover", "match_id", r.opts.ID, "err", err)
@@ -463,6 +514,10 @@ func (r *Room) stopTimers() {
 	if r.botTimer != nil {
 		r.botTimer.Stop()
 		r.botTimer = nil
+	}
+	if r.autoMoveTimer != nil {
+		r.autoMoveTimer.Stop()
+		r.autoMoveTimer = nil
 	}
 }
 

@@ -382,6 +382,19 @@ func (h *Hub) handleJoinQueue(ctx context.Context, c *Client, reqID, configID st
 		c.SendJSON(errorEnv("", reqID, "FEATURE_DISABLED", "currency mode disabled"))
 		return
 	}
+	// ACID pre-flight balance check: prevent an underfunded user from entering the queue
+	// and aborting another player's escrow lock at match start.
+	if cfg.EntryFee > 0 && h.opts.Wallet != nil {
+		bals, err := h.opts.Wallet.GetUserBalances(ctx, c.userID, cfg.Currency)
+		if err != nil {
+			c.SendJSON(errorEnv("", reqID, "INTERNAL_ERROR", "failed to verify wallet balance"))
+			return
+		}
+		if bals.Total < cfg.EntryFee {
+			c.SendJSON(errorEnv("", reqID, "INSUFFICIENT_BALANCE", "insufficient coins for this table"))
+			return
+		}
+	}
 
 	var matchedUsers []string
 	h.mu.Lock()

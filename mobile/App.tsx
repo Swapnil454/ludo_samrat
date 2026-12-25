@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/app/AppContext';
 import { I18nProvider } from './src/i18n/I18nContext';
 import { AddCoinsScreen } from './src/screens/AddCoinsScreen';
 import { BrandSplashScreen } from './src/screens/BrandSplashScreen';
+import { FivePlayerMatchScreen } from './src/screens/FivePlayerMatchScreen';
+import { SixPlayerMatchScreen } from './src/screens/SixPlayerMatchScreen';
 import { GameIntroScreen } from './src/screens/GameIntroScreen';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { Lucky7Screen } from './src/screens/Lucky7Screen';
 import { OfflineMatchScreen } from './src/screens/OfflineMatchScreen';
+import { OnlineMatchmakingScreen } from './src/screens/OnlineMatchmakingScreen';
+import { OnlineMatchScreen } from './src/screens/OnlineMatchScreen';
+import { RushMatchScreen } from './src/screens/RushMatchScreen';
 import { SocialScreen } from './src/screens/SocialScreen';
 import { SplashAuthScreen } from './src/screens/SplashAuthScreen';
 import { StoreScreen } from './src/screens/StoreScreen';
@@ -17,7 +22,14 @@ import { UnityMatchView } from './src/unity/UnityMatchView';
 import { COLORS, RADIUS, SPACING } from './src/ui/theme';
 
 function AppShell() {
-  const { screen, lastToast, clearToast } = useApp();
+  const { screen, offlineConfig, goBack, lastToast, clearToast } = useApp();
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      return goBack();
+    });
+    return () => sub.remove();
+  }, [goBack]);
 
   useEffect(() => {
     if (!lastToast) {
@@ -35,8 +47,20 @@ function AppShell() {
       {screen === 'add_coins' ? <AddCoinsScreen /> : null}
       {screen === 'store' ? <StoreScreen /> : null}
       {screen === 'social' ? <SocialScreen /> : null}
-      {screen === 'offline' ? <OfflineMatchScreen /> : null}
+      {screen === 'offline' ? (
+        offlineConfig.mode === 'rush' ? (
+          <RushMatchScreen />
+        ) : offlineConfig.playerCount === 6 ? (
+          <SixPlayerMatchScreen />
+        ) : offlineConfig.playerCount === 5 ? (
+          <FivePlayerMatchScreen />
+        ) : (
+          <OfflineMatchScreen />
+        )
+      ) : null}
       {screen === 'lucky7' ? <Lucky7Screen /> : null}
+      {screen === 'online_matchmaking' ? <OnlineMatchmakingScreen /> : null}
+      {screen === 'online_match' ? <OnlineMatchScreen /> : null}
       {screen === 'match' ? <UnityMatchView /> : null}
 
       {lastToast ? (

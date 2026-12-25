@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../services/apiClient';
 import { localDb } from '../db/localDb';
 import { createEmptyStats, type PlayerProfileRecord, type PlayerStatsRecord } from '../db/schema';
@@ -17,14 +17,41 @@ import type {
   UserBalances,
 } from '../types/protocol';
 
-export type ScreenName = 'auth' | 'lobby' | 'wallet' | 'add_coins' | 'store' | 'social' | 'offline' | 'lucky7' | 'match';
+export type ScreenName =
+  | 'auth'
+  | 'lobby'
+  | 'wallet'
+  | 'add_coins'
+  | 'store'
+  | 'social'
+  | 'offline'
+  | 'lucky7'
+  | 'match'
+  | 'online_matchmaking'
+  | 'online_match';
+
+export interface OnlineMatchMeta {
+  gameMode: 'classic' | 'one_kill_win' | 'quick' | 'mask' | 'team_up_classic' | 'team_up_quick';
+  entryFee: number;
+  winPrize: number;
+  opponentName: string;
+  opponentAvatarIdx: number;
+  opponentCoins: number;
+  playerAvatarIdx: number;
+  matchId?: string;
+}
 
 export interface OfflineMatchConfig {
   playType: 'computer' | 'pass_and_play';
   themeId: 'default' | 'nature' | 'royal' | 'emerald';
   mode: 'classic' | 'rush';
   playerColor: 'blue' | 'red' | 'green' | 'yellow';
-  playerCount: 2 | 4;
+  playerCount: 2 | 3 | 4 | 5 | 6;
+  tokenStyle: 'classic' | 'hammer' | 'ninja' | 'mascot';
+  pnpGameMode?: 'classic' | 'team_up' | 'quick';
+  oneTokenOut?: boolean;
+  customSeats?: Array<{ color: 'blue' | 'red' | 'green' | 'yellow' | 'orange' | 'purple'; name: string; isBot: boolean }>;
+  onlineMeta?: OnlineMatchMeta;
 }
 
 export const DEFAULT_OFFLINE_CONFIG: OfflineMatchConfig = {
@@ -33,6 +60,7 @@ export const DEFAULT_OFFLINE_CONFIG: OfflineMatchConfig = {
   mode: 'classic',
   playerColor: 'blue',
   playerCount: 2,
+  tokenStyle: 'classic',
 };
 
 export interface EquippedLoadout {
@@ -50,6 +78,7 @@ export interface ActiveEmote {
 interface AppContextValue {
   screen: ScreenName;
   setScreen: (s: ScreenName) => void;
+  goBack: () => boolean;
   bootstrap: BootstrapResponse | null;
   bootError: string | null;
   user: User | null;
@@ -112,7 +141,39 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [screen, setScreen] = useState<ScreenName>('auth');
+  const [screen, setScreenState] = useState<ScreenName>('auth');
+  const screenRef = useRef<ScreenName>('auth');
+  const historyRef = useRef<ScreenName[]>([]);
+
+  const setScreen = useCallback((next: ScreenName) => {
+    const cur = screenRef.current;
+    if (cur === next) {
+      return;
+    }
+    if (next === 'lobby' || next === 'auth') {
+      historyRef.current = [];
+    } else if (historyRef.current[historyRef.current.length - 1] !== cur) {
+      historyRef.current.push(cur);
+    }
+    screenRef.current = next;
+    setScreenState(next);
+  }, []);
+
+  const goBack = useCallback((): boolean => {
+    const cur = screenRef.current;
+    if (historyRef.current.length > 0) {
+      const prev = historyRef.current.pop()!;
+      screenRef.current = prev;
+      setScreenState(prev);
+      return true;
+    }
+    if (cur !== 'lobby' && cur !== 'auth') {
+      screenRef.current = 'lobby';
+      setScreenState('lobby');
+      return true;
+    }
+    return false;
+  }, []);
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -228,13 +289,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setMatchEnded(null);
           setMatchFound(env.payload as MatchFoundPayload);
           gameWS.setActiveMatchContext(env.payload.match_id, 0);
-          setScreen('match');
+          // Refresh wallet right after escrow lock so deducted entry fee is immediately accurate.
+          refreshLobbyAndWallet();
+          // If user is on the matchmaking screen, let it play the treasure chest reveal
+          // and navigate smoothly to 'online_match' (no abrupt screen jump!).
+          if (screenRef.current !== 'online_matchmaking') {
+            setScreen('online_match');
+          }
           break;
 
         case 'ROOM_SNAPSHOT':
           setRoomSnapshot(env.payload as RoomSnapshot);
           gameWS.setActiveMatchContext(env.payload.match_id, env.payload.last_seq ?? 0);
-          setScreen('match');
+          if (screenRef.current !== 'online_matchmaking') {
+            setScreen('online_match');
+          }
           break;
 
         case 'TURN_STARTED':
@@ -396,7 +465,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubStatus();
       unsubEvent();
     };
-  }, [refreshLobbyAndWallet, showToast, user?.id]);
+  }, [refreshLobbyAndWallet, showToast, setScreen, user?.id]);
 
   useEffect(() => {
     refreshBootstrap();
@@ -615,6 +684,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       screen,
       setScreen,
+      goBack,
       bootstrap,
       bootError,
       user,
@@ -664,7 +734,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dismissMatchResult,
     }),
     [
-      screen, bootstrap, bootError, user, profile, stats, localDiamonds, spendDiamonds, addDiamonds, balances, tiers, wsStatus, queuingConfigId,
+      screen, setScreen, goBack, bootstrap, bootError, user, profile, stats, localDiamonds, spendDiamonds, addDiamonds, balances, tiers, wsStatus, queuingConfigId,
       privateRoom, matchFound, roomSnapshot, matchEnded, lastToast, lastEmote, busy, loadout, offlineConfig, addCoinsTarget, openAddCoins,
       clearToast, refreshBootstrap, guestLogin, updateStatus, updateProfile, linkGoogleAccount, recordMatchStats, logout, refreshLobbyAndWallet,
       claimDailyBonus, joinQueue, cancelQueue, createPrivateRoom, joinPrivateRoom,

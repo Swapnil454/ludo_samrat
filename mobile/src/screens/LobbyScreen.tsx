@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   Image,
@@ -16,23 +17,35 @@ import {
 import { useApp } from '../app/AppContext';
 import { DailyGiftHomeTile } from '../components/DailyGiftHomeTile';
 import { DailyGiftModal } from '../components/DailyGiftModal';
+import { FriendsLoginModal } from '../components/FriendsLoginModal';
 import { HomeModeCard } from '../components/HomeModeCard';
 import { Lucky7HomeTile } from '../components/Lucky7HomeTile';
+import { OnlineModeModal, type OnlineGameModeId } from '../components/OnlineModeModal';
+import { OnlineSetupModal } from '../components/OnlineSetupModal';
+import {
+  PassNPlayModeModal,
+  type PassNPlayGameMode,
+} from '../components/PassNPlayModeModal';
+import { PassNPlayPlayersModal } from '../components/PassNPlayPlayersModal';
 import { ProfileModal } from '../components/ProfileModal';
 import {
   SelectGameModeModal,
   type ComputerGameMode,
 } from '../components/SelectGameModeModal';
 import { SelectThemeModal, type BoardThemeOption } from '../components/SelectThemeModal';
-import { SelectTokenPlayerModal } from '../components/SelectTokenPlayerModal';
+import { SelectTokenPlayerModal, type TokenStyleId } from '../components/SelectTokenPlayerModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { SpinWheelHomeTile } from '../components/SpinWheelHomeTile';
 import { SpinWheelModal } from '../components/SpinWheelModal';
+import { TeamUpModeModal, type TeamUpGameMode, type TeamUpPlayerMode } from '../components/TeamUpModeModal';
+import { TeamUpSetupModal } from '../components/TeamUpSetupModal';
 import { localDb } from '../db/localDb';
 import { computeLevelProgress, findAvatarOption } from '../db/schema';
 import { getGiftRemainingMs } from '../game/dailyGiftEngine';
 import { getRemainingCooldownMs } from '../game/spinWheelEngine';
 import { useTranslation } from '../i18n/I18nContext';
+import { sessionStorage } from '../services/storage';
+import { gameWS } from '../services/wsClient';
 import { SnowfallOverlay } from '../ui/SnowfallOverlay';
 import { COLORS, RADIUS, SPACING } from '../ui/theme';
 
@@ -82,6 +95,7 @@ export function LobbyScreen() {
     clearPrivateRoom,
     updateStatus,
     updateProfile,
+    refreshLobbyAndWallet,
     linkGoogleAccount,
     logout,
   } = useApp();
@@ -129,6 +143,18 @@ export function LobbyScreen() {
   const [tokenPlayerModalOpen, setTokenPlayerModalOpen] = useState(false);
   const [computerMode, setComputerMode] = useState<ComputerGameMode>('classic');
   const [selectedThemeId, setSelectedThemeId] = useState<BoardThemeOption['id']>('default');
+  const [pnpModeModalOpen, setPnpModeModalOpen] = useState(false);
+  const [pnpPlayersModalOpen, setPnpPlayersModalOpen] = useState(false);
+  const [pnpGameMode, setPnpGameMode] = useState<PassNPlayGameMode>('classic');
+  const [pnpTokenStyle, setPnpTokenStyle] = useState<TokenStyleId>('classic');
+  const [onlineModeModalOpen, setOnlineModeModalOpen] = useState(false);
+  const [onlineSetupModalOpen, setOnlineSetupModalOpen] = useState(false);
+  const [onlineSelectedMode, setOnlineSelectedMode] = useState<OnlineGameModeId>('classic');
+  const [teamUpModalOpen, setTeamUpModalOpen] = useState(false);
+  const [teamUpSetupOpen, setTeamUpSetupOpen] = useState(false);
+  const [teamUpPlayerMode, setTeamUpPlayerMode] = useState<TeamUpPlayerMode>('4p_online');
+  const [teamUpGameMode, setTeamUpGameMode] = useState<TeamUpGameMode>('classic');
+  const [friendsLoginModalOpen, setFriendsLoginModalOpen] = useState(false);
   const [giftRemainingMs, setGiftRemainingMs] = useState<number>(() =>
     getGiftRemainingMs(localDb.dailyGift.get().next_claim_at),
   );
@@ -332,7 +358,7 @@ export function LobbyScreen() {
               label={t('home.online')}
               width={card3W}
               height={Math.round(card3W * 0.76)}
-              onPress={() => openTiers('Online Prize Pots')}
+              onPress={() => setOnlineModeModalOpen(true)}
             />
             <View style={styles.liveSub}>
               <View
@@ -353,7 +379,7 @@ export function LobbyScreen() {
               label={t('home.teamUp')}
               width={card3W}
               height={Math.round(card3W * 0.76)}
-              onPress={() => openTiers('Quick & Team Matches')}
+              onPress={() => setTeamUpModalOpen(true)}
             />
             <View style={styles.liveSub}>
               <View style={[styles.liveDot, { backgroundColor: '#2EE58D' }]} />
@@ -369,7 +395,7 @@ export function LobbyScreen() {
               label={t('home.friends')}
               width={card3W}
               height={Math.round(card3W * 0.76)}
-              onPress={() => setPrivateModalOpen(true)}
+              onPress={() => setFriendsLoginModalOpen(true)}
             />
             <View style={styles.liveSub}>
               <View style={[styles.liveDot, { backgroundColor: '#2EE58D' }]} />
@@ -396,22 +422,15 @@ export function LobbyScreen() {
             width={card2W}
             height={Math.round(card2W * 0.58)}
             wide
-            onPress={() => {
-              setOfflineConfig({
-                playType: 'pass_and_play',
-                themeId: selectedThemeId,
-                mode: 'classic',
-                playerColor: 'blue',
-                playerCount: 4,
-              });
-              setScreen('offline');
-            }}
+            onPress={() => setPnpModeModalOpen(true)}
           />
         </View>
 
-        {/* Animated Lucky 7 Bucket Tile + Tournament Crowned Crest */}
+        {/* Tournament Dead-Center + Lucky 7 Bucket Pinned Cleanly on Left Side */}
         <View style={styles.tourneyRow}>
-          <Lucky7HomeTile onPress={() => setScreen('lucky7')} />
+          <View style={styles.lucky7LeftAnchor}>
+            <Lucky7HomeTile onPress={() => setScreen('lucky7')} />
+          </View>
 
           <Pressable
             onPress={() => openTiers('Tournament & Prize Pots')}
@@ -678,11 +697,12 @@ export function LobbyScreen() {
       {/* Play With Computer Step 3: Choose Token / Color & Player Count */}
       <SelectTokenPlayerModal
         visible={tokenPlayerModalOpen}
+        isRush={computerMode === 'rush'}
         onBack={() => {
           setTokenPlayerModalOpen(false);
           setGameModeModalOpen(true);
         }}
-        onPlay={({ color, playerCount }) => {
+        onPlay={({ color, tokenStyle, playerCount }) => {
           setTokenPlayerModalOpen(false);
           setOfflineConfig({
             playType: 'computer',
@@ -690,8 +710,201 @@ export function LobbyScreen() {
             mode: computerMode,
             playerColor: color,
             playerCount,
+            tokenStyle,
           });
           setScreen('offline');
+        }}
+      />
+
+      {/* Pass N Play Step 1: Choose Token & Game Mode (Classic / Team Up / Quick) */}
+      <PassNPlayModeModal
+        visible={pnpModeModalOpen}
+        initialMode={pnpGameMode}
+        initialTokenStyle={pnpTokenStyle}
+        onBack={() => setPnpModeModalOpen(false)}
+        onNext={({ gameMode, tokenStyle }) => {
+          setPnpGameMode(gameMode);
+          setPnpTokenStyle(tokenStyle);
+          setPnpModeModalOpen(false);
+          setPnpPlayersModalOpen(true);
+        }}
+      />
+
+      {/* Pass N Play Step 2: Select Color, Name, Player Count (2P/3P/4P), Bots & Play */}
+      <PassNPlayPlayersModal
+        visible={pnpPlayersModalOpen}
+        gameMode={pnpGameMode}
+        tokenStyle={pnpTokenStyle}
+        onBack={() => {
+          setPnpPlayersModalOpen(false);
+          setPnpModeModalOpen(true);
+        }}
+        onPlay={({ seats, oneTokenOut }) => {
+          setPnpPlayersModalOpen(false);
+          const firstColorRaw = seats[0]?.color ?? 'blue';
+          const firstColor = firstColorRaw === 'orange' || firstColorRaw === 'purple' ? 'blue' : firstColorRaw;
+          const count = (
+            seats.length === 2 || seats.length === 3 || seats.length === 5 || seats.length === 6
+              ? seats.length
+              : 4
+          ) as 2 | 3 | 4 | 5 | 6;
+          setOfflineConfig({
+            playType: 'pass_and_play',
+            themeId: selectedThemeId,
+            mode: 'classic',
+            playerColor: firstColor,
+            playerCount: count,
+            tokenStyle: pnpTokenStyle,
+            pnpGameMode,
+            oneTokenOut,
+            customSeats: seats,
+          });
+          setScreen('offline');
+        }}
+      />
+
+      {/* Online Mode Modal (Step 1) — shows authoritative PostgreSQL wallet balance */}
+      <OnlineModeModal
+        visible={onlineModeModalOpen}
+        coins={balances?.total ?? 0}
+        diamonds={localDiamonds}
+        onBack={() => setOnlineModeModalOpen(false)}
+        onNext={mode => {
+          setOnlineSelectedMode(mode);
+          setOnlineModeModalOpen(false);
+          setOnlineSetupModalOpen(true);
+        }}
+      />
+
+      {/* Online Setup Modal (Step 2) — authoritative PostgreSQL wallet balance */}
+      <OnlineSetupModal
+        visible={onlineSetupModalOpen}
+        coins={balances?.total ?? 0}
+        diamonds={localDiamonds}
+        onBack={() => {
+          setOnlineSetupModalOpen(false);
+          setOnlineModeModalOpen(true);
+        }}
+        onNext={setup => {
+          if (!sessionStorage.getTokens()) {
+            Alert.alert(
+              'Sign In Required',
+              'Connect to the game server via your device internet to play online. Offline practice uses 0 coins.',
+            );
+            return;
+          }
+          if (wsStatus !== 'connected') {
+            gameWS.ensureConnected();
+            refreshLobbyAndWallet();
+          }
+          if ((balances?.total ?? 0) < setup.entryFee) {
+            Alert.alert(
+              'Insufficient Coins',
+              `You need ${setup.entryFee.toLocaleString()} online coins for this table.`,
+            );
+            return;
+          }
+          setOnlineSetupModalOpen(false);
+          setOfflineConfig({
+            playType: 'computer',
+            themeId: 'default',
+            mode: 'classic',
+            playerColor: setup.color,
+            playerCount: setup.playerCount === 4 ? 4 : 2,
+            tokenStyle: setup.tokenStyle,
+            onlineMeta: {
+              gameMode: onlineSelectedMode,
+              entryFee: setup.entryFee,
+              winPrize: setup.winPrize,
+              opponentName: 'Finding…',
+              opponentAvatarIdx: 1,
+              opponentCoins: Math.round(setup.entryFee * 1.4),
+              playerAvatarIdx: 0,
+            },
+          });
+          setScreen('online_matchmaking');
+        }}
+      />
+
+      {/* Team Up Mode Modal (Step 1) */}
+      <TeamUpModeModal
+        visible={teamUpModalOpen}
+        onBack={() => setTeamUpModalOpen(false)}
+        onNext={sel => {
+          setTeamUpPlayerMode(sel.playerMode);
+          setTeamUpGameMode(sel.gameMode);
+          setTeamUpModalOpen(false);
+          setTeamUpSetupOpen(true);
+        }}
+      />
+
+      {/* Team Up Prize & Token Setup Modal (Step 2) */}
+      <TeamUpSetupModal
+        visible={teamUpSetupOpen}
+        playerMode={teamUpPlayerMode}
+        gameMode={teamUpGameMode}
+        coins={balances?.total ?? 0}
+        diamonds={localDiamonds}
+        onBack={() => {
+          setTeamUpSetupOpen(false);
+          setTeamUpModalOpen(true);
+        }}
+        onPlay={setup => {
+          if (!sessionStorage.getTokens()) {
+            Alert.alert(
+              'Sign In Required',
+              'Connect to the game server via your device internet to play online Team Up.',
+            );
+            return;
+          }
+          if (wsStatus !== 'connected') {
+            gameWS.ensureConnected();
+          }
+          refreshLobbyAndWallet();
+          if ((balances?.total ?? 0) < setup.entryFee) {
+            Alert.alert(
+              'Insufficient Coins',
+              `You need ${setup.entryFee.toLocaleString()} online coins for this Team Up table.`,
+            );
+            return;
+          }
+          setTeamUpSetupOpen(false);
+          setOfflineConfig({
+            playType: 'computer',
+            themeId: 'default',
+            mode: 'classic',
+            playerColor: setup.color,
+            playerCount: 4,
+            tokenStyle: setup.tokenStyle,
+            onlineMeta: {
+              gameMode: setup.gameMode === 'quick' ? 'team_up_quick' : 'team_up_classic',
+              entryFee: setup.entryFee,
+              winPrize: setup.winEach,
+              opponentName: 'Finding Team…',
+              opponentAvatarIdx: 1,
+              opponentCoins: setup.entryFee,
+              playerAvatarIdx: 0,
+            },
+          });
+          setScreen('online_matchmaking');
+        }}
+      />
+
+      {/* Friends Login Modal */}
+      <FriendsLoginModal
+        visible={friendsLoginModalOpen}
+        onClose={() => setFriendsLoginModalOpen(false)}
+        onFacebookPress={() => {
+          setFriendsLoginModalOpen(false);
+          setPrivateModalOpen(true);
+        }}
+        onGooglePress={() => {
+          setFriendsLoginModalOpen(false);
+          linkGoogleAccount();
+        }}
+        onPlayGamesPress={() => {
+          setFriendsLoginModalOpen(false);
+          setPrivateModalOpen(true);
         }}
       />
 
@@ -938,14 +1151,18 @@ const styles = StyleSheet.create({
   },
   row2: { width: '100%', flexDirection: 'row', gap: 12, justifyContent: 'center', alignItems: 'center' },
 
-  // Tournament row
+  // Tournament dead-center with Lucky 7 anchored cleanly on left
   tourneyRow: {
     width: '100%',
-    flexDirection: 'row',
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 18,
     paddingHorizontal: 8,
+  },
+  lucky7LeftAnchor: {
+    position: 'absolute',
+    left: 16,
+    zIndex: 5,
   },
 
   // Bottom Daily Gift / Spin row

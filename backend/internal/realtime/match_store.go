@@ -42,6 +42,8 @@ func (c MatchConfig) ToRules() game.RulesConfig {
 		ExtraTurnOnCapture: true,
 		ExtraTurnOnHome:    true,
 		QuickFirstWins:     c.QuickFirstWins,
+		OneKillWins:        c.Mode == game.ModeOneKillWin,
+		TeamUp:             c.Mode == game.ModeTeamUpClassic || c.Mode == game.ModeTeamUpQuick,
 	}
 }
 

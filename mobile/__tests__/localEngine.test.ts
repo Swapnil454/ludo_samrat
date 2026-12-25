@@ -70,4 +70,58 @@ describe('offline local Ludo engine (vs Computer & Pass & Play)', () => {
     expect(ranks[0].seat).toBe(0);
     expect(ranks[0].payout).toBe(900); // 1000 pot - 10% rake
   });
+
+  test('team up prevents friendly capture and wins when both teammates finish home', () => {
+    const st = createLocalMatch(
+      'classic',
+      [
+        { seat: 3, name: 'Player 1', isBot: false, team: 1 },
+        { seat: 0, name: 'Player 2', isBot: false, team: 2 },
+        { seat: 1, name: 'Player 3', isBot: false, team: 1 },
+        { seat: 2, name: 'Player 4', isBot: false, team: 2 },
+      ],
+      0,
+      0,
+      { teamUp: true },
+    );
+    const p1 = st.players.find(p => p.seat === 3)!;
+    const p3 = st.players.find(p => p.seat === 1)!;
+    // Seat 1 starts at 13 -> progress 3 = global 16 (non-safe)
+    p3.tokens = [3, -1, -1, -1];
+    // Seat 3 starts at 39 -> progress 29 = (39 + 29) % 52 = 16
+    p1.tokens = [26, -1, -1, -1];
+    st.currentSeat = 3;
+    applyLocalRoll(st, 3, 3);
+    const mvFriendly = applyLocalMove(st, 3, 0);
+    expect(mvFriendly.captured).toHaveLength(0);
+    expect(p3.tokens[0]).toBe(3);
+
+    // Finishing both teammates on Team 1 wins immediately!
+    p1.tokens = [56, 56, 56, 56];
+    p1.status = 'finished';
+    p3.tokens = [56, 56, 56, 54];
+    st.currentSeat = 1;
+    st.phase = 'awaiting_roll';
+    applyLocalRoll(st, 1, 2);
+    const mvWin = applyLocalMove(st, 1, 3);
+    expect(mvWin.matchFinished).toBe(true);
+    expect(p1.rank).toBe(1);
+    expect(p3.rank).toBe(1);
+  });
+
+  test('two pawns on same non-safe square form a safe blockade and cannot be captured', () => {
+    const st = createLocalMatch('classic', [
+      { seat: 0, name: 'P1', isBot: false },
+      { seat: 1, name: 'P2', isBot: false },
+    ]);
+    // Put BOTH P2 pawns on global cell 16 (progress 3)
+    st.players[1].tokens = [3, 3, -1, -1];
+    st.players[0].tokens = [12, -1, -1, -1]; // +4 = 16
+    applyLocalRoll(st, 0, 4);
+    expect(chooseBotMove(st)).toBe(0);
+    const mv = applyLocalMove(st, 0, 0);
+    expect(mv.captured).toHaveLength(0);
+    expect(st.players[1].tokens[0]).toBe(3);
+    expect(st.players[1].tokens[1]).toBe(3);
+  });
 });

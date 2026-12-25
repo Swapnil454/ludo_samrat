@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '../i18n/I18nContext';
@@ -7,10 +7,24 @@ const TOKEN_PIN_BLUE = require('../assets/themes/token_pin_blue.webp');
 const TOKEN_PIN_RED = require('../assets/themes/token_pin_red.webp');
 const TOKEN_PIN_GREEN = require('../assets/themes/token_pin_green.webp');
 const TOKEN_PIN_YELLOW = require('../assets/themes/token_pin_yellow.webp');
-const TOKEN_HAMMER = require('../assets/themes/token_hammer.webp');
-const TOKEN_NINJA = require('../assets/themes/token_ninja.webp');
-const TOKEN_MASCOT = require('../assets/themes/token_mascot.webp');
-const ICON_LOCK_GOLD = require('../assets/themes/icon_lock_gold.webp');
+const TOKEN_HAMMER_MAP: Record<PlayerColorId, number> = {
+  blue: require('../assets/themes/token_hammer_blue.webp'),
+  red: require('../assets/themes/token_hammer_red.webp'),
+  green: require('../assets/themes/token_hammer_green.webp'),
+  yellow: require('../assets/themes/token_hammer_yellow.webp'),
+};
+const TOKEN_NINJA_MAP: Record<PlayerColorId, number> = {
+  blue: require('../assets/themes/token_ninja_blue.webp'),
+  red: require('../assets/themes/token_ninja_red.webp'),
+  green: require('../assets/themes/token_ninja_green.webp'),
+  yellow: require('../assets/themes/token_ninja_yellow.webp'),
+};
+const TOKEN_MASCOT_MAP: Record<PlayerColorId, number> = {
+  blue: require('../assets/themes/token_mascot_blue.webp'),
+  red: require('../assets/themes/token_mascot_red.webp'),
+  green: require('../assets/themes/token_mascot_green.webp'),
+  yellow: require('../assets/themes/token_mascot_yellow.webp'),
+};
 const ICON_BACK_GOLD = require('../assets/themes/icon_back_gold.webp');
 
 export type PlayerColorId = 'blue' | 'red' | 'green' | 'yellow';
@@ -26,6 +40,7 @@ const COLOR_OPTIONS: readonly { id: PlayerColorId; hex: string; border: string; 
 
 interface SelectTokenPlayerModalProps {
   visible: boolean;
+  isRush?: boolean;
   onBack: () => void;
   onPlay: (config: {
     color: PlayerColorId;
@@ -39,7 +54,7 @@ interface SelectTokenPlayerModalProps {
  * media_1798055433823_e1f76f6f.jpg 1:1 — every token, arrow, color disc, and player
  * count radio is genuinely separate and interactive!
  */
-export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenPlayerModalProps) {
+export function SelectTokenPlayerModal({ visible, isRush = false, onBack, onPlay }: SelectTokenPlayerModalProps) {
   const { lang } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
@@ -47,8 +62,6 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
   const [color, setColor] = useState<PlayerColorId>('blue');
   const [playerCount, setPlayerCount] = useState<PlayerCountOption>(2);
   const [tokenStyle, setTokenStyle] = useState<TokenStyleId>('classic');
-  const [lockedToast, setLockedToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const labels = useMemo(() => {
     if (lang === 'mr') {
@@ -58,7 +71,6 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
         p2: '२ प्लेयर्स',
         p4: '४ प्लेयर्स',
         play: 'खेळा',
-        locked: 'स्टोअरमध्ये अनलॉक करा',
       };
     }
     if (lang === 'hi') {
@@ -68,7 +80,6 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
         p2: '2 प्लेयर्स',
         p4: '4 प्लेयर्स',
         play: 'खेलें',
-        locked: 'स्टोर में अनलॉक करें',
       };
     }
     return {
@@ -77,34 +88,17 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
       p2: '2 Players',
       p4: '4 Players',
       play: 'PLAY',
-      locked: 'Unlock this token in Store',
     };
   }, [lang]);
 
   const activePin = COLOR_OPTIONS.find(c => c.id === color)?.pin ?? TOKEN_PIN_BLUE;
 
-  const tokens: readonly { id: TokenStyleId; image: number; locked: boolean }[] = [
-    { id: 'classic', image: activePin, locked: false },
-    { id: 'hammer', image: TOKEN_HAMMER, locked: true },
-    { id: 'ninja', image: TOKEN_NINJA, locked: true },
-    { id: 'mascot', image: TOKEN_MASCOT, locked: true },
+  const tokens: readonly { id: TokenStyleId; image: number; name: string }[] = [
+    { id: 'classic', image: activePin, name: 'Pin' },
+    { id: 'hammer', image: TOKEN_HAMMER_MAP[color], name: 'Hammer' },
+    { id: 'ninja', image: TOKEN_NINJA_MAP[color], name: 'Wind' },
+    { id: 'mascot', image: TOKEN_MASCOT_MAP[color], name: 'Cool' },
   ];
-
-  const showLockedNotice = () => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    setLockedToast(labels.locked);
-    toastTimerRef.current = setTimeout(() => setLockedToast(null), 1600);
-  };
-
-  const handleTokenPress = (id: TokenStyleId, locked: boolean) => {
-    if (locked) {
-      showLockedNotice();
-      return;
-    }
-    setTokenStyle(id);
-  };
 
   const cardW = Math.min(screenW - 44, 336);
 
@@ -139,55 +133,43 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
           },
         ]}>
         <View style={styles.centerCol}>
-          {/* Top Card: Token Style Carousel + Dashed Divider + 4 Interactive Color Discs */}
-          <View style={[styles.card, { width: cardW }]}>
+          {/* 3-Step Wizard Indicator Dots */}
+          <View style={styles.stepDotsRow}>
+            <View style={styles.stepDotDone} />
+            <View style={styles.stepDotDone} />
+            <View style={[styles.stepDot, styles.stepDotActive]} />
+          </View>
+
+          {/* Top Card: All 4 Unlocked Color-Matched Tokens (NO arrows, NO locks!) + Color Discs */}
+          <View style={[styles.cardOuter, { width: cardW }]}>
+          <View style={styles.card}>
             <View pointerEvents="none" style={styles.cardTopSheen} />
             <Text style={styles.titleTxt}>{labels.tokenTitle}</Text>
 
-            <View style={styles.tokenRow}>
-              <Pressable
-                onPress={() => setTokenStyle('classic')}
-                hitSlop={10}
-                style={({ pressed }) => [styles.arrowBtn, pressed && styles.pressed]}>
-                <View style={styles.triLeft} />
-              </Pressable>
-
-              <View style={styles.tokensStrip}>
-                {tokens.map(tok => {
-                  const isSel = tok.id === tokenStyle && !tok.locked;
-                  return (
-                    <Pressable
-                      key={tok.id}
-                      onPress={() => handleTokenPress(tok.id, tok.locked)}
-                      style={({ pressed }) => [styles.tokenSlot, pressed && styles.pressed]}>
-                      <Image
-                        source={tok.image}
-                        resizeMode="contain"
-                        style={[styles.tokenImg, tok.locked && styles.tokenLocked]}
-                      />
-                      {isSel ? (
-                        <View style={styles.tokenCheckBadge}>
-                          <Text style={styles.tokenCheckTxt}>✓</Text>
-                        </View>
-                      ) : null}
-                      {tok.locked ? (
-                        <Image
-                          source={ICON_LOCK_GOLD}
-                          resizeMode="contain"
-                          style={styles.lockBadge}
-                        />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Pressable
-                onPress={showLockedNotice}
-                hitSlop={10}
-                style={({ pressed }) => [styles.arrowBtn, pressed && styles.pressed]}>
-                <View style={styles.triRight} />
-              </Pressable>
+            <View style={styles.tokensStripFull}>
+              {tokens.map(tok => {
+                const isSel = tok.id === tokenStyle;
+                return (
+                  <Pressable
+                    key={tok.id}
+                    onPress={() => setTokenStyle(tok.id)}
+                    style={({ pressed }) => [
+                      styles.tokenSlot,
+                      isSel && styles.tokenSlotActive,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Image source={tok.image} resizeMode="contain" style={styles.tokenImg} />
+                    <Text style={[styles.tokenNameTxt, isSel && styles.tokenNameTxtActive]}>
+                      {tok.name}
+                    </Text>
+                    {isSel ? (
+                      <View style={styles.tokenCheckBadge}>
+                        <Text style={styles.tokenCheckTxt}>✓</Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
 
             {/* Real Spaced Dashed Cyan Divider (Android RN ignores borderStyle dashed on 1px height!) */}
@@ -218,33 +200,38 @@ export function SelectTokenPlayerModal({ visible, onBack, onPlay }: SelectTokenP
               })}
             </View>
           </View>
+          </View>
 
-          {lockedToast ? (
-            <View style={styles.toastPill}>
-              <Text style={styles.toastTxt}>{lockedToast}</Text>
-            </View>
-          ) : null}
-
-          {/* Bottom Card: SELECT PLAYERS (2 Players / 4 Players) */}
-          <View style={[styles.card, styles.playersCard, { width: cardW }]}>
+          {/* Bottom Card: SELECT PLAYERS (auto 4-player parallel in Rush Mode!) */}
+          <View style={[styles.cardOuter, { width: cardW }]}>
+          <View style={[styles.card, styles.playersCard]}>
             <View pointerEvents="none" style={styles.cardTopSheen} />
             <Text style={styles.titleTxt}>{labels.playersTitle}</Text>
 
-            <View style={styles.playersList}>
-              {renderPlayerOption(2, labels.p2)}
-              {renderPlayerOption(4, labels.p4)}
-            </View>
+            {isRush ? (
+              <View style={styles.playersList}>
+                <View style={styles.playerRow}>
+                  <View style={[styles.playerRadio, styles.playerRadioActive]}>
+                    <Text style={styles.playerCheck}>✓</Text>
+                  </View>
+                  <Text style={styles.playerTxt}>{labels.p4} (Rush)</Text>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.playersList}>
+                {renderPlayerOption(2, labels.p2)}
+                {renderPlayerOption(4, labels.p4)}
+              </View>
+            )}
+          </View>
           </View>
 
-          {/* Glossy Royal Blue PLAY Button */}
+          {/* Sleek Uniform-Border Glossy Golden PLAY Button */}
           <Pressable
-            onPress={() => onPlay({ color, tokenStyle, playerCount })}
-            style={({ pressed }) => [styles.playBtnWrap, pressed && styles.pressed]}>
-            <View style={styles.playBtnLip} />
-            <View style={styles.playBtnFace}>
-              <View pointerEvents="none" style={styles.btnTopGloss} />
-              <Text style={styles.playBtnTxt}>{labels.play}</Text>
-            </View>
+            onPress={() => onPlay({ color, tokenStyle, playerCount: isRush ? 4 : playerCount })}
+            style={({ pressed }) => [styles.playBtnFace, pressed && styles.pressed]}>
+            <View pointerEvents="none" style={styles.btnTopGlossGold} />
+            <Text style={styles.playBtnTxt}>{labels.play}</Text>
           </Pressable>
         </View>
 
@@ -272,21 +259,56 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  centerCol: { alignItems: 'center', justifyContent: 'center', gap: 14 },
+  centerCol: { alignItems: 'center', justifyContent: 'center', gap: 12 },
+  stepDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: -2,
+  },
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 200, 66, 0.45)',
+  },
+  stepDotDone: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#22C55E',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  stepDotActive: {
+    width: 24,
+    backgroundColor: '#F5C842',
+    borderColor: '#FFF3B0',
+  },
   pressed: { opacity: 0.88, transform: [{ scale: 0.93 }] },
 
+  cardOuter: {
+    borderRadius: 22,
+    padding: 2.5,
+    backgroundColor: '#F5C842',
+    borderWidth: 1,
+    borderColor: '#9A6700',
+    elevation: 14,
+  },
   card: {
-    backgroundColor: '#052B68',
-    borderWidth: 2,
-    borderColor: '#F4C64E',
-    borderRadius: 4,
+    width: '100%',
+    backgroundColor: '#072E70',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 240, 175, 0.45)',
+    borderRadius: 19.5,
     paddingTop: 14,
     paddingBottom: 16,
     paddingHorizontal: 14,
     alignItems: 'center',
     position: 'relative',
     overflow: 'hidden',
-    elevation: 8,
   },
   playersCard: {
     paddingBottom: 18,
@@ -296,8 +318,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: '44%',
-    backgroundColor: 'rgba(30, 108, 212, 0.22)',
+    height: '40%',
+    backgroundColor: 'rgba(66, 146, 245, 0.16)',
   },
 
   titleTxt: {
@@ -312,82 +334,64 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
 
-  tokenRow: {
+  tokensStripFull: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  arrowBtn: {
-    width: 24,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  triLeft: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 8,
-    borderBottomWidth: 8,
-    borderRightWidth: 13,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRightColor: '#FFDA24',
-  },
-  triRight: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 8,
-    borderBottomWidth: 8,
-    borderLeftWidth: 13,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#FFDA24',
-  },
-  tokensStrip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
+    gap: 8,
+    marginBottom: 8,
   },
   tokenSlot: {
-    width: 54,
-    height: 54,
+    flex: 1,
+    height: 74,
+    borderRadius: 14,
+    backgroundColor: 'rgba(4, 22, 58, 0.65)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(130, 188, 255, 0.24)',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 6,
+    gap: 2,
     position: 'relative',
   },
-  tokenImg: { width: 48, height: 48 },
-  tokenLocked: { opacity: 0.9 },
+  tokenSlotActive: {
+    backgroundColor: 'rgba(245, 200, 66, 0.16)',
+    borderWidth: 2,
+    borderColor: '#F6CE4B',
+    elevation: 6,
+  },
+  tokenImg: { width: 44, height: 44 },
+  tokenNameTxt: {
+    color: '#B8D4FA',
+    fontSize: 10.5,
+    fontWeight: '800',
+    includeFontPadding: false,
+  },
+  tokenNameTxtActive: {
+    color: '#FFE680',
+    fontWeight: '900',
+  },
   tokenCheckBadge: {
     position: 'absolute',
-    top: 2,
-    left: 2,
-    width: 19,
-    height: 19,
-    borderRadius: 4,
-    backgroundColor: '#0A3370',
+    top: -6,
+    right: -5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#13A34A',
     borderWidth: 1.8,
-    borderColor: '#DDF06E',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'visible',
-    elevation: 4,
+    elevation: 5,
   },
   tokenCheckTxt: {
-    color: '#FFE62A',
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '900',
     includeFontPadding: false,
-    lineHeight: 17,
-    marginTop: -2,
-    marginLeft: 2,
-    textShadowColor: '#04122B',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
   },
-  lockBadge: { position: 'absolute', top: 0, left: 0, width: 17, height: 17 },
 
   dashedRow: {
     width: '92%',
@@ -471,52 +475,36 @@ const styles = StyleSheet.create({
     textShadowRadius: 1,
   },
 
-  playBtnWrap: {
-    minWidth: 142,
-    marginTop: 2,
-    position: 'relative',
-    paddingBottom: 3,
-  },
-  playBtnLip: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 999,
-    backgroundColor: '#042454',
-  },
   playBtnFace: {
-    backgroundColor: '#0E58BC',
+    minWidth: 164,
+    marginTop: 4,
+    backgroundColor: '#F5B82E',
     borderWidth: 2,
-    borderColor: '#F5C434',
+    borderColor: '#FFF0A6',
     borderRadius: 999,
-    paddingVertical: 7.5,
-    paddingHorizontal: 32,
+    paddingVertical: 9,
+    paddingHorizontal: 34,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'relative',
-    elevation: 6,
+    elevation: 8,
   },
-  btnTopGloss: {
+  btnTopGlossGold: {
     position: 'absolute',
     top: 2,
-    left: 14,
-    right: 14,
+    left: 16,
+    right: 16,
     height: '38%',
     borderRadius: 999,
-    backgroundColor: 'rgba(130, 198, 255, 0.28)',
+    backgroundColor: 'rgba(255, 255, 255, 0.34)',
   },
   playBtnTxt: {
-    color: '#FFFFFF',
-    fontSize: 16.5,
+    color: '#3B1700',
+    fontSize: 15.5,
     fontWeight: '900',
-    letterSpacing: 0.6,
+    letterSpacing: 1.0,
     includeFontPadding: false,
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
   },
 
   backBtn: {

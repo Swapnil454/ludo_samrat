@@ -3,7 +3,7 @@
  */
 
 export type Currency = 'COIN' | 'INR' | 'USD';
-export type GameMode = 'classic' | 'quick';
+export type GameMode = 'classic' | 'quick' | 'one_kill_win' | 'team_up_classic' | 'team_up_quick';
 export type GamePhase = 'awaiting_roll' | 'awaiting_move' | 'finished';
 export type SeatColor = 'RED' | 'GREEN' | 'YELLOW' | 'BLUE';
 
